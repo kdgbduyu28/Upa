@@ -66,6 +66,47 @@ describe('ingest', () => {
   });
 });
 
+describe('price history partitions', () => {
+  const parts = async () =>
+    (await db.query<{ name: string; rls: boolean }>(
+      `select c.relname as name, c.relrowsecurity as rls from pg_inherits i
+       join pg_class c on c.oid = i.inhrelid
+       where i.inhparent = 'public.market_price_history'::regclass order by 1`)).rows;
+
+  it('are closed to the API roles, old and newly made', async () => {
+    await db.query(`select ensure_price_history_partitions(5)`);
+    const all = await parts();
+    expect(all.length).toBeGreaterThanOrEqual(7); // default + six months
+    for (const p of all) {
+      expect(p.rls, p.name).toBe(true);
+      for (const role of ['anon', 'authenticated']) {
+        const g = await db.query<{ ok: boolean }>(
+          `select has_table_privilege($1, $2, 'select') or has_table_privilege($1, $2, 'insert')
+                  or has_table_privilege($1, $2, 'update') or has_table_privilege($1, $2, 'delete') as ok`,
+          [role, `public.${p.name}`]);
+        expect(g.rows[0].ok, `${role} on ${p.name}`).toBe(false);
+      }
+    }
+  });
+
+  it('refuse direct reads and writes as anon or a signed-in user', async () => {
+    await ingest([row(1)]);
+    for (const user of [null, '00000000-0000-4000-8000-000000000001']) {
+      await expect(asUser(db, user, `select * from market_price_history_default`)).rejects.toThrow(/permission denied/);
+      await expect(asUser(db, user,
+        `insert into market_price_history_default (listing_id, seen_on, price_php) values (1, '1990-01-01', 1)`,
+      )).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it('still feed market_stats for anon', async () => {
+    await ingest([row(1)]);
+    await db.query(`refresh materialized view market_stats`);
+    const r = await asUser(db, null, `select count(*)::int as n from market_stats`);
+    expect(r[0]).toMatchObject({ n: expect.any(Number) });
+  });
+});
+
 describe('dedupe', () => {
   it('groups the same unit reposted by another agent', async () => {
     await ingest([

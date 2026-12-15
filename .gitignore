@@ -48,3 +48,8 @@ yarn-error.*
 
 # Supabase CLI link state
 supabase/.temp/
+
+# Secrets and local settings
+.env.*
+.claude/settings.local.json
+!.env.example

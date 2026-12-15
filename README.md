@@ -4,6 +4,11 @@
 
 Live: https://upa-ph.pages.dev
 
+<p align="center">
+  <img src="docs/screenshot.png" alt="Upa on a desktop browser" width="72%">
+  <img src="docs/screenshot-mobile.png" alt="Upa on a phone" width="22%">
+</p>
+
 Upa ("rent" in Filipino) has two halves:
 
 - **Merkado:** daily market figures from public rental and sale listings on Dot Property:

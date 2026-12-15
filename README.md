@@ -2,6 +2,8 @@
 
 **What rent really costs in the Philippines, and stays you can book. Built to show off PostgreSQL.**
 
+Live: https://upa-ph.pages.dev
+
 Upa ("rent" in Filipino) has two halves:
 
 - **Merkado:** daily market figures from public rental and sale listings on Dot Property:

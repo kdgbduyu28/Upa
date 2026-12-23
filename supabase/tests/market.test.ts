@@ -123,6 +123,51 @@ describe('dedupe', () => {
       { source_id: 'id-3', dupe: null },
     ]);
   });
+
+  it('finds the same pairs as comparing every listing with every other', async () => {
+    // Prices step by about 1%, so pairs fall on both sides of the 3% limit and of band edges.
+    await ingest(Array.from({ length: 160 }, (_, i) => row(i, {
+      building: `${BUILDINGS[i % 2]} Residences`,
+      price_php: Math.round(20000 * 1.0099 ** (i % 80)),
+      floor_sqm: 40 + (i % 3) * 1.5,
+      ...(i % 5 === 0 ? { bedrooms: undefined } : {}),
+      ...(i % 7 === 0 ? { building: undefined, title: 'Cozy unit near the park' } : {}),
+    })));
+    await db.query(`select set_config('pg_trgm.similarity_threshold', '0.55', false)`);
+    const expected = await db.query<{ id: number; original: number }>(
+      `select b.id, min(a.id) as original
+       from market_listings a join market_listings b
+         on a.id < b.id and a.city_id = b.city_id and a.offer = b.offer and a.kind = b.kind
+        and a.bedrooms is not distinct from b.bedrooms
+        and abs(coalesce(a.floor_sqm, 0) - coalesce(b.floor_sqm, 0)) <= 2
+        and abs(a.price_php - b.price_php) <= 0.03 * a.price_php
+        and (a.building is null) = (b.building is null)
+        and fold(coalesce(a.building, a.title)) % fold(coalesce(b.building, b.title))
+       group by b.id order by b.id`);
+    expect(expected.rows.length).toBeGreaterThan(20);
+    await db.query(`select dedupe_market_listings()`);
+    const got = await db.query(
+      `select id, dupe_of as original from market_listings where dupe_of is not null order by id`);
+    expect(got.rows).toEqual(expected.rows);
+  });
+});
+
+describe('finishing a run', () => {
+  it('can be repeated without losing its counts', async () => {
+    await ingest([row(1), row(2)]);
+    await db.query(`update market_listings set last_seen = now() - interval '11 days' where source_id = 'id-1'`);
+    await db.query(`select finish_scrape_run($1, 'ok')`, [run]);
+    await db.query(`select finish_scrape_run($1, 'ok')`, [run]);
+    const r = await db.query(`select status, deactivated from scrape_runs where id = $1`, [run]);
+    expect(r.rows[0]).toEqual({ status: 'ok', deactivated: 1 });
+  });
+
+  it('closes runs that died, but not one that may still be going', async () => {
+    await db.query(`insert into scrape_runs (started_at) values (now() - interval '1 day'), (now() - interval '10 minutes')`);
+    await db.query(`select finish_scrape_run($1, 'ok')`, [run]);
+    const r = await db.query<{ status: string }>(`select status from scrape_runs order by id`);
+    expect(r.rows.map((x) => x.status)).toEqual(['ok', 'failed', 'running']);
+  });
 });
 
 describe('stats', () => {

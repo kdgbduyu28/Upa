@@ -1,0 +1,30 @@
+{
+  "cities": [
+    {"slug": "makati", "name": "Makati", "province": "Metro Manila", "is_metro_manila": true, "rent_listings": 100, "sale_listings": 0},
+    {"slug": "taguig", "name": "Taguig (BGC)", "province": "Metro Manila", "is_metro_manila": true, "rent_listings": 100, "sale_listings": 0},
+    {"slug": "cebu-city", "name": "Cebu City", "province": "Cebu", "is_metro_manila": false, "rent_listings": 100, "sale_listings": 0},
+    {"slug": "baguio", "name": "Baguio", "province": "Benguet", "is_metro_manila": false, "rent_listings": 100, "sale_listings": 0}
+  ],
+  "rents": [
+    {"city": "makati", "kind": "condo", "beds": 1, "month": "2026-12-01", "n": 40, "p25": 32800, "median": 41000, "p75": 53300, "median_per_sqm": 900, "avg_sqm": 42.5, "prev_median": null, "change_pct": null, "last_scraped": "2026-12-20T22:15:00+00:00", "source_url": "https://www.dotproperty.com.ph/condos-for-rent/example"},
+    {"city": "makati", "kind": "condo", "beds": -1, "month": "2026-12-01", "n": 100, "p25": 41600, "median": 52000, "p75": 67600, "median_per_sqm": 900, "avg_sqm": 42.5, "prev_median": null, "change_pct": null, "last_scraped": "2026-12-20T22:15:00+00:00", "source_url": "https://www.dotproperty.com.ph/condos-for-rent/example"},
+    {"city": "makati", "kind": "condo", "beds": 2, "month": "2026-12-01", "n": 4, "p25": 79999, "median": 99999, "p75": 129999, "median_per_sqm": 900, "avg_sqm": 42.5, "prev_median": null, "change_pct": null, "last_scraped": "2026-12-20T22:15:00+00:00", "source_url": "https://www.dotproperty.com.ph/condos-for-rent/example"},
+    {"city": "makati", "kind": "house", "beds": -1, "month": "2026-12-01", "n": 12, "p25": 144000, "median": 180000, "p75": 234000, "median_per_sqm": 900, "avg_sqm": 42.5, "prev_median": null, "change_pct": null, "last_scraped": "2026-12-20T22:15:00+00:00", "source_url": "https://www.dotproperty.com.ph/condos-for-rent/example"},
+    {"city": "makati", "kind": "townhouse", "beds": -1, "month": "2026-10-01", "n": 9, "p25": 62222, "median": 77777, "p75": 101110, "median_per_sqm": 900, "avg_sqm": 42.5, "prev_median": null, "change_pct": null, "last_scraped": "2026-12-20T22:15:00+00:00", "source_url": "https://www.dotproperty.com.ph/condos-for-rent/example"},
+    {"city": "taguig", "kind": "condo", "beds": -1, "month": "2026-12-01", "n": 60, "p25": 46400, "median": 58000, "p75": 75400, "median_per_sqm": 900, "avg_sqm": 42.5, "prev_median": null, "change_pct": null, "last_scraped": "2026-12-20T22:15:00+00:00", "source_url": "https://www.dotproperty.com.ph/condos-for-rent/example"},
+    {"city": "taguig", "kind": "condo", "beds": 0, "month": "2026-12-01", "n": 15, "p25": 26400, "median": 33000, "p75": 42900, "median_per_sqm": 900, "avg_sqm": 42.5, "prev_median": null, "change_pct": null, "last_scraped": "2026-12-20T22:15:00+00:00", "source_url": "https://www.dotproperty.com.ph/condos-for-rent/example"},
+    {"city": "cebu-city", "kind": "condo", "beds": -1, "month": "2026-12-01", "n": 30, "p25": 28000, "median": 35000, "p75": 45500, "median_per_sqm": 900, "avg_sqm": 42.5, "prev_median": null, "change_pct": null, "last_scraped": "2026-12-20T22:15:00+00:00", "source_url": "https://www.dotproperty.com.ph/condos-for-rent/example"},
+    {"city": "cebu-city", "kind": "condo", "beds": 1, "month": "2026-12-01", "n": 14, "p25": 25600, "median": 32000, "p75": 41600, "median_per_sqm": 900, "avg_sqm": 42.5, "prev_median": null, "change_pct": null, "last_scraped": "2026-12-20T22:15:00+00:00", "source_url": "https://www.dotproperty.com.ph/condos-for-rent/example"},
+    {"city": "baguio", "kind": "condo", "beds": -1, "month": "2026-12-01", "n": 6, "p25": 20000, "median": 25000, "p75": 32500, "median_per_sqm": 900, "avg_sqm": 42.5, "prev_median": null, "change_pct": null, "last_scraped": "2026-12-20T22:15:00+00:00", "source_url": "https://www.dotproperty.com.ph/condos-for-rent/example"}
+  ],
+  "areas": [
+    {"city": "makati", "kind": "condo", "beds": 1, "area": "Salcedo Village", "n": 12, "median": 45000, "median_per_sqm": 1000, "vs_city_pct": 9.8},
+    {"city": "makati", "kind": "condo", "beds": -1, "area": "Salcedo Village", "n": 30, "median": 60000, "median_per_sqm": 1000, "vs_city_pct": 15.4},
+    {"city": "makati", "kind": "condo", "beds": -1, "area": "SALCEDO VILLAGE", "n": 11, "median": 61000, "median_per_sqm": 1000, "vs_city_pct": 17},
+    {"city": "makati", "kind": "condo", "beds": -1, "area": "Bel-Air", "n": 7, "median": 48000, "median_per_sqm": 1000, "vs_city_pct": -7.7},
+    {"city": "makati", "kind": "condo", "beds": -1, "area": "Makati", "n": 20, "median": 50000, "median_per_sqm": 1000, "vs_city_pct": -3.8},
+    {"city": "makati", "kind": "condo", "beds": -1, "area": "<img src=x onerror=alert(1)> & \"Co\"</script>", "n": 14, "median": 52000, "median_per_sqm": 1000, "vs_city_pct": 0},
+    {"city": "taguig", "kind": "condo", "beds": -1, "area": "Taguig", "n": 25, "median": 58000, "median_per_sqm": 1000, "vs_city_pct": 0},
+    {"city": "taguig", "kind": "condo", "beds": -1, "area": "McKinley Hill", "n": 18, "median": 49000, "median_per_sqm": 1000, "vs_city_pct": -15.5}
+  ]
+}

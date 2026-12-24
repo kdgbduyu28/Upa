@@ -109,6 +109,17 @@ if [[ -d dist/assets/node_modules ]]; then
   find dist -name '*.bak' -delete
 fi
 
+# Static rent pages + sitemap for search engines, from the public market functions.
+echo "==> writing rent pages"
+# Saved test data is for CI builds only, never for the live site.
+[[ "$DEPLOY" == true ]] && unset UPA_PAGES_DATA
+if ! npm run --silent pages -- dist </dev/null; then
+  # CI builds with --no-deploy and must fail. A real deploy still ships the app, without the pages.
+  [[ "$DEPLOY" == false ]] && exit 1
+  rm -rf dist/rent dist/sitemap.xml
+  echo "::warning::Rent pages failed to build; deploying the app without them" >&2
+fi
+
 if [[ "$DEPLOY" == false ]]; then
   echo "Built: $ROOT/dist ($(du -sh dist | cut -f1)), not deployed"
   exit 0

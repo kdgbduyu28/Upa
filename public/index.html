@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>%WEB_TITLE%</title>
+    <meta name="description" content="What rent really costs in the Philippines, from public listings updated daily, and stays you can book." />
+    <!-- Every unknown path serves this file; only the home page should be indexed as the app. -->
+    <link rel="canonical" href="https://upa-ph.pages.dev/" />
+    <meta property="og:site_name" content="Upa" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://upa-ph.pages.dev/" />
+    <meta property="og:title" content="Upa: what rent really costs in the Philippines" />
+    <meta property="og:description" content="Median rents by city and neighbourhood, a rent checker, and stays you can book." />
+    <meta property="og:image" content="https://upa-ph.pages.dev/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript>
+      You need to enable JavaScript to run this app. <a href="/rent/">See rent by city without it</a>.
+    </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  </body>
+</html>

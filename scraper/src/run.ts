@@ -58,7 +58,16 @@ export async function scrape(o: RunOptions): Promise<RunResult> {
 
   if (result.errors.length) result.status = result.pages > 0 ? 'partial' : 'failed';
   if (o.sql) {
-    await o.sql`select finish_scrape_run(${run}, ${result.status}, ${o.sql.json(result.errors.slice(0, 50))})`;
+    try {
+      await o.sql`select finish_scrape_run(${run}, ${result.status}, ${o.sql.json(result.errors.slice(0, 50))})`;
+    } catch (e) {
+      // The listings are already saved and the next run redoes the finishing work;
+      // just don't leave this run looking like it's still going.
+      const errors = [{ url: '', error: `finish: ${(e as Error).message}` }, ...result.errors].slice(0, 50);
+      await o.sql`update scrape_runs set status = 'failed', finished_at = now(), errors = ${o.sql.json(errors)}
+                  where id = ${run} and status = 'running'`.catch(() => {});
+      throw e;
+    }
   }
   log(`done: ${result.status}, ${result.pages} pages, ${result.listings} listings, ${result.skipped} skipped, ${result.errors.length} errors`);
   return result;

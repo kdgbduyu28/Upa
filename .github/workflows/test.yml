@@ -23,3 +23,38 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx expo lint
       - run: npm test
+
+  # Builds the site the way a deploy does, with saved test data, and audits one city page.
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Build
+        run: ./scripts/release.sh --no-deploy
+        env:
+          UPA_PAGES_DATA: seo/test/fixture.json
+      - name: Lighthouse (SEO, accessibility, performance)
+        run: npx --yes @lhci/cli@0.18.0 autorun
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse
+          path: lighthouse
+          if-no-files-found: ignore
+          retention-days: 7
+      # Runs once the two public values are set as repository variables (not secrets).
+      - name: Generate from live data
+        if: ${{ !cancelled() && vars.EXPO_PUBLIC_SUPABASE_URL != '' }}
+        run: npm run pages -- "$RUNNER_TEMP/live"
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}

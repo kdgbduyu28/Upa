@@ -21,6 +21,10 @@ expo-env.d.ts
 # Metro
 .metro-health-check*
 
+# Lighthouse CI
+.lighthouseci/
+lighthouse/
+
 # debug
 npm-debug.*
 yarn-debug.*

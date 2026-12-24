@@ -6,3 +6,14 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://qnsccpilkrvgtzmowkky.supabase.co wss://qnsccpilkrvgtzmowkky.supabase.co; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; report-uri https://timothy-borja.pages.dev/api/report/csp; report-to csp
   Reporting-Endpoints: csp="https://timothy-borja.pages.dev/api/report/csp"
+
+# Private and account screens stay out of search results. Don't also block them in
+# robots.txt: a crawler has to fetch a page to see this header.
+/account*
+  X-Robots-Tag: noindex
+/sign-in*
+  X-Robots-Tag: noindex
+/trips*
+  X-Robots-Tag: noindex
+/host*
+  X-Robots-Tag: noindex

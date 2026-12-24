@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://upa-ph.pages.dev/sitemap.xml

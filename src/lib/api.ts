@@ -1,4 +1,5 @@
 // Typed wrappers around the database's RPC functions and tables.
+import { cleanPhoto } from './photo';
 import { db } from './supabase';
 
 export type Offer = 'rent' | 'sale';
@@ -384,13 +385,14 @@ export async function updateProfile(id: string, patch: { display_name?: string; 
   if (error) throw new ApiError(error.message, null, error.code);
 }
 
-/** Uploads a photo to the stay-photos bucket and returns its public URL. */
-export async function uploadPhoto(userId: string, file: { uri: string; mimeType?: string | null }): Promise<string> {
-  const res = await fetch(file.uri);
-  const blob = await res.blob();
-  const ext = (file.mimeType ?? blob.type ?? 'image/jpeg').split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg';
+/**
+ * Uploads a photo to the stay-photos bucket and returns its public URL. Where and
+ * when it was taken is removed first, since anyone can download it.
+ */
+export async function uploadPhoto(userId: string, file: { uri: string }): Promise<string> {
+  const { bytes, type, ext } = cleanPhoto(await (await fetch(file.uri)).arrayBuffer());
   const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await db().storage.from('stay-photos').upload(path, blob, { contentType: file.mimeType ?? blob.type, upsert: false });
+  const { error } = await db().storage.from('stay-photos').upload(path, bytes, { contentType: type, upsert: false });
   if (error) throw new ApiError(error.message, null, null);
   return db().storage.from('stay-photos').getPublicUrl(path).data.publicUrl;
 }

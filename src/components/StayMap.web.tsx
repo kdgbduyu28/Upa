@@ -2,7 +2,7 @@
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { useEffect, useMemo, useRef } from 'react';
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { View } from 'react-native';
 import { php, phpShort } from '../lib/format';
 import { C } from '../theme';
@@ -61,14 +61,15 @@ function Clicks({ onPick }: { onPick?: (lat: number, lng: number) => void }) {
   return null;
 }
 
-export function StayMap({ stays = [], selectedId, onSelect, center, zoom = 13, onBounds, height = 420, pinAt, onPick, fit = true, label = 'Map' }: StayMapProps) {
-  // Refit only when the set of stays (or the pin) changes, not on hover.
-  const points = fit && stays.length ? stays.map((s) => `${s.lat},${s.lng}`).join(';') : pinAt ? `${pinAt.lat},${pinAt.lng}` : '';
+export function StayMap({ stays = [], selectedId, onSelect, center, zoom = 13, onBounds, height = 420, pinAt, area, onPick, fit = true, label = 'Map' }: StayMapProps) {
+  // Refit only when the set of stays (or the pin or area) changes, not on hover.
+  const at = pinAt ?? area;
+  const points = fit && stays.length ? stays.map((s) => `${s.lat},${s.lng}`).join(';') : at ? `${at.lat},${at.lng}` : '';
   const fitTo = useMemo<[number, number][] | undefined>(
     () => (points ? points.split(';').map((p) => p.split(',').map(Number) as [number, number]) : undefined),
     [points],
   );
-  const start: [number, number] = center ? [center.lat, center.lng] : pinAt ? [pinAt.lat, pinAt.lng] : [14.5547, 121.0244];
+  const start: [number, number] = center ? [center.lat, center.lng] : at ? [at.lat, at.lng] : [14.5547, 121.0244];
   return (
     <View {...aria({ role: 'region', 'aria-label': label })} style={{ height, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: C.line }}>
       <MapContainer center={start} zoom={zoom} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
@@ -97,6 +98,10 @@ export function StayMap({ stays = [], selectedId, onSelect, center, zoom = 13, o
             }}
           />
         ))}
+        {area ? (
+          <Circle center={[area.lat, area.lng]} radius={area.metres} interactive={false}
+            pathOptions={{ color: C.primary, weight: 2, fillColor: C.primary, fillOpacity: 0.15 }} />
+        ) : null}
         {pinAt ? <Marker position={[pinAt.lat, pinAt.lng]} icon={pin()} interactive={false} keyboard={false} /> : null}
       </MapContainer>
     </View>

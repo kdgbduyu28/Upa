@@ -9,7 +9,7 @@ test('a listing shows what it offers, and what others said', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Lantern studio by the creek', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Condo hosted by Sample Host' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Rated 4.80 out of 5, 5 reviews' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Map of the area' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Map of the approximate area' })).toBeVisible();
   await expect(seen(page, 'A made-up review.')).toBeVisible();
   // Written on 1 December in Manila, though still November in UTC.
   await expect(seen(page, 'Dec 2026')).toHaveCount(2); // the calendar's month, and the review
@@ -20,6 +20,33 @@ test('a listing shows what it offers, and what others said', async ({ page }) =>
   await expect(day(page, 'December 28, 2026')).toHaveAccessibleName(/, past$/);
   await expect(day(page, 'December 29, 2026')).toHaveAccessibleName(/, ₱2,000$/);
   await expect(day(page, 'December 31, 2026')).toHaveAccessibleName(/, ₱3,000 New Year$/);
+});
+
+test('the exact spot shows only with a confirmed booking', async ({ page, backend }) => {
+  const area = page.getByRole('region', { name: 'Map of the approximate area' });
+  const exact = page.getByRole('region', { name: 'Map with the exact spot' });
+  const pin = (map: typeof area) => map.locator('.leaflet-marker-icon');
+
+  await page.goto('/stays/1');
+  await expect(area.locator('.leaflet-overlay-pane path')).toHaveCount(1); // a circle
+  await expect(pin(area)).toHaveCount(0);
+  await expect(seen(page, /somewhere in this circle, not in the middle of it/)).toBeVisible();
+
+  const booking = backend.addBooking({ stay: 1, from: '2027-01-08', to: '2027-01-10', status: 'pending' });
+  await signIn(page, guest, '/stays/1');
+  await expect(area).toBeVisible();
+  await expect(exact).toHaveCount(0);
+
+  booking.status = 'confirmed';
+  await page.reload();
+  await expect(pin(exact)).toHaveCount(1);
+  await expect(area).toHaveCount(0);
+  await expect(seen(page, /exact spot, shown because you have a booking here/)).toBeVisible();
+
+  booking.status = 'cancelled';
+  await page.reload();
+  await expect(area).toBeVisible();
+  await expect(exact).toHaveCount(0);
 });
 
 test('a stay that does not exist says so', async ({ page }) => {

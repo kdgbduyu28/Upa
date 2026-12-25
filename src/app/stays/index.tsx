@@ -107,9 +107,10 @@ export default function Stays() {
     <View style={{ gap: 8 }}>
       <StayMap label="Map of these stays, which are also in the list" stays={stays} selectedId={hover} onSelect={(id) => router.push(`/stays/${id}${carry ? `?${carry}` : ''}`)}
         onBounds={setBounds} height={desktop ? 640 : 420} fit={!areaOnly} />
-      <Row gap={8}>
+      <Row gap={8} wrap>
         <Button small kind={areaOnly ? 'primary' : 'secondary'} icon="scan-outline"
           title={areaOnly ? 'Searching this map area' : 'Search this map area'} onPress={() => { setAreaOnly(!areaOnly); setLimit(PAGE); }} />
+        <T v="small" color={C.muted} style={{ flexShrink: 1 }}>Places on the map are approximate.</T>
       </Row>
     </View>
   );

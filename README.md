@@ -22,6 +22,7 @@ or [docs/PLAN.md](docs/PLAN.md) for the full list. Some highlights:
 |---|---|
 | `EXCLUDE USING gist (stay_id WITH =, during WITH &&)` | Double bookings are impossible, even under concurrency |
 | Row-level security | Guests see their trips, hosts see bookings on their stays |
+| Trigger + private table | Everyone gets an approximate location; the host and confirmed guests get the exact one |
 | PostGIS `geography`, `ST_DWithin`, `<->` | Radius search, nearest first, map-area search |
 | `tsvector` + `pg_trgm` + `unaccent` | Typo- and accent-tolerant search |
 | `percentile_cont`, `GROUPING SETS`, window functions, materialized view | Market statistics |

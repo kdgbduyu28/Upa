@@ -9,7 +9,7 @@ import { StayArt } from '../../../components/StayArt';
 import { StayMap } from '../../../components/StayMap';
 import { Button, Card, Chip, Choices, Field, Notice, Page, Pill, Row, Section, Segmented, Status, Stepper, T } from '../../../components/ui';
 import {
-  addRate, blockDates, cities, deleteRate, deleteStay, getStay, myBookings, saveStay, setBookingStatus,
+  addRate, blockDates, cities, deleteRate, deleteStay, getMyStay, myBookings, saveStay, setBookingStatus,
   stayCalendar, stayRates, uploadPhoto, type CalendarDay, type StayDraft, type StayKind,
 } from '../../../lib/api';
 import { AMENITIES } from '../../../lib/amenities';
@@ -50,7 +50,7 @@ export default function StayEditor() {
   const me = useAuth((s) => s.session?.user.id ?? null);
   const ready = useAuth((s) => s.ready);
   const cityList = useAsync(cities, []);
-  const existing = useAsync(() => (id ? getStay(id) : Promise.resolve(null)), [id]);
+  const existing = useAsync(() => (id ? getMyStay(id) : Promise.resolve(null)), [id]);
   const [d, setD] = useState<StayDraft>(EMPTY);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: 'good' | 'error'; text: string } | null>(null);
@@ -162,7 +162,7 @@ export default function StayEditor() {
         </Card>
       </Section>
 
-      <Section title="Where it is" sub="Tap the map to move the pin, or move the map with the arrow keys and press Enter. Guests see the area, not the exact spot, until they book.">
+      <Section title="Where it is" sub="Tap the map to move the pin, or move the map with the arrow keys and press Enter. Guests see an approximate area until their booking is confirmed, then this exact spot.">
         <Card style={{ gap: 14 }}>
           <Choices label="City">
             <Row gap={6} wrap>

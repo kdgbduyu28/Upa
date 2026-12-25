@@ -41,7 +41,10 @@ test('edits a place, decimals included', async ({ page, backend }) => {
   await expect(area).toHaveValue('35.5');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
-  expect(backend.sent('PATCH stays')).toEqual([expect.objectContaining({ floor_sqm: 35.5, nightly_php: 2000, bedrooms: 0 })]);
+  expect(backend.sent('PATCH stays')).toEqual([expect.objectContaining({
+    floor_sqm: 35.5, nightly_php: 2000, bedrooms: 0,
+    location: 'SRID=4326;POINT(121.0235 14.5525)', // the real spot, not the approximate one
+  })]);
 });
 
 test('blocking dates that are taken says why', async ({ page, backend }) => {

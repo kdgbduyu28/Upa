@@ -56,7 +56,9 @@ export type Stay = {
   area: string; bedrooms: number; bathrooms: number; max_guests: number; floor_sqm: number | null;
   nightly_php: number; monthly_php: number | null; cleaning_fee_php: number; min_nights: number;
   instant_book: boolean; amenities: string[]; photos: string[]; art_seed: number; published: boolean;
-  rating_avg: number | null; rating_count: number; lat: number; lng: number;
+  rating_avg: number | null; rating_count: number;
+  /** Approximate, for everyone: see staySpot. */
+  lat: number; lng: number;
   city: { slug: string; name: string }; host: { id: string; display_name: string; bio: string | null; avatar_url: string | null; created_at: string };
 };
 
@@ -243,6 +245,24 @@ export async function getStay(id: number): Promise<Stay | null> {
   return data ? toStay(data) : null;
 }
 
+/** The real spot is always within this distance of a stay's own lat and lng (450 m, plus a margin). */
+export const AREA_RADIUS_M = 500;
+
+/** Where a stay really is, or null unless you host it or have a confirmed or completed booking. Needs a signed-in user. */
+export async function staySpot(id: number): Promise<{ lat: number; lng: number } | null> {
+  const { data, error } = await db().from('stay_spots').select('location').eq('stay_id', id).maybeSingle();
+  if (error) throw new ApiError(error.message, null, error.code);
+  if (!data) return null;
+  const [lng, lat] = pointOf(data.location);
+  return { lat, lng };
+}
+
+/** A stay for its host to edit, with the real spot. */
+export async function getMyStay(id: number): Promise<Stay | null> {
+  const [stay, spot] = await Promise.all([getStay(id), staySpot(id)]);
+  return stay && { ...stay, ...spot };
+}
+
 export async function myStays(hostId: string): Promise<Stay[]> {
   const { data, error } = await db().from('stays').select(STAY_SELECT).eq('host_id', hostId).order('created_at', { ascending: false });
   if (error) throw new ApiError(error.message, null, error.code);
@@ -309,7 +329,8 @@ export async function saveStay(hostId: string, id: number | null, d: StayDraft):
   if (cityErr) throw new ApiError(cityErr.message, null, cityErr.code);
   const row = {
     title: d.title, description: d.description, kind: d.kind, city_id: cityRow.id, area: d.area,
-    // PostgREST accepts EWKT for geography columns.
+    // PostgREST accepts EWKT for geography columns. The database keeps this point
+    // private and stores an approximate one in its place.
     location: `SRID=4326;POINT(${d.lng} ${d.lat})`,
     bedrooms: d.bedrooms, bathrooms: d.bathrooms, max_guests: d.max_guests, floor_sqm: d.floor_sqm,
     nightly_php: d.nightly_php, monthly_php: d.monthly_php, cleaning_fee_php: d.cleaning_fee_php,

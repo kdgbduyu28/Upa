@@ -1,7 +1,7 @@
 import type { Route } from '@playwright/test';
 
 import { addDays, daysBetween } from '../src/lib/format';
-import { type Account, cities, guest, host, house, medians, now, password, reviews, room, season, studio } from './sample';
+import { type Account, cities, guest, host, house, medians, now, password, reviews, room, season, spots, studio } from './sample';
 
 type Json = Record<string, any>;
 
@@ -58,6 +58,14 @@ export class Backend {
     stays: () => this.stays,
     bookings: () => this.bookings,
     reviews: () => reviews,
+    // Permission as in the database: the host, or a guest with a confirmed or completed booking.
+    stay_spots: () => {
+      const me = this.current;
+      if (!me) return new Reply(401, { code: '42501', message: 'permission denied for table stay_spots', hint: null, details: null });
+      return spots.filter((spot) =>
+        this.stay(spot.stay_id).host_id === me.id ||
+        this.bookings.some((b) => b.stay_id === spot.stay_id && b.guest_id === me.id && ['confirmed', 'completed'].includes(b.status)));
+    },
     profiles: () => this.accounts.map((a) => ({ id: a.id, display_name: a.name, is_host: a.isHost, bio: null, avatar_url: null })),
     scrape_runs: () => [{ finished_at: '2026-12-28T15:30:00+00:00', status: 'ok', seen: 1234 }],
     price_index: () => [{ quarter: '2026-07-01', segment: 'all', area: 'PH', value: 150, yoy: 3.4 }],

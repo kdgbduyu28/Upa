@@ -73,7 +73,7 @@ order by ts_rank_cd(s.search, tsq)
   },
   {
     id: 'geo', icon: 'location-outline', title: 'Distance with PostGIS', tags: ['geography', 'ST_DWithin', 'KNN <->'],
-    body: 'Each stay has a geography point with a GiST index. ST_DWithin filters to a radius in metres, the <-> operator sorts nearest first using the index, and the map\'s "search this area" uses a bounding box.',
+    body: 'Each stay has a geography point with a GiST index. ST_DWithin filters to a radius in metres, the <-> operator sorts nearest first using the index, and the map\'s "search this area" uses a bounding box. That point is approximate: a trigger moves it a few hundred metres, always the same way for one stay, and files the real one in a table only the host and confirmed guests can read. So distances can\'t be used to work out an address.',
     sql: `create index on stays using gist (location);
 
 select id, ST_Distance(location, :pin) as metres

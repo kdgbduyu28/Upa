@@ -39,6 +39,13 @@ export const room = {
   art_seed: 33, rating_avg: null, rating_count: 0, location: point(121.03, 14.56), city: { slug: 'makati', name: 'Makati' },
 };
 
+// Where they really are; `location` above is the approximate point everyone gets.
+export const spots = [
+  { stay_id: 1, location: point(121.0235, 14.5525) },
+  { stay_id: 2, location: point(120.6025, 16.402) },
+  { stay_id: 3, location: point(121.0275, 14.5585) },
+];
+
 // The studio costs more on New Year's Eve.
 export const season = { stay: 1, night: '2026-12-31', price: 3000, label: 'New Year' };
 

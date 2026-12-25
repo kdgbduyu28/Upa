@@ -6,7 +6,7 @@ import { StayArt } from '../../components/StayArt';
 import { StayMap } from '../../components/StayMap';
 import { aria, Button, Card, Divider, Field, Icon, Notice, Page, Pill, Row, Section, Stars, Status, Stepper, T } from '../../components/ui';
 import {
-  ApiError, bookStay, favorites, getStay, quoteStay, setFavorite, stayCalendar, stayReviews,
+  ApiError, AREA_RADIUS_M, bookStay, favorites, getStay, quoteStay, setFavorite, stayCalendar, stayReviews, staySpot,
   type CalendarDay,
 } from '../../lib/api';
 import { amenityIcon, amenityLabel } from '../../lib/amenities';
@@ -30,6 +30,9 @@ export default function StayPage() {
   const cal = useAsync(() => stayCalendar(id, from, addDays(from, 70)), [id, from]);
   const days = useMemo(() => new Map<string, CalendarDay>((cal.data ?? []).map((d) => [d.day, d])), [cal.data]);
   const favs = useAsync(() => (userId ? favorites() : Promise.resolve([] as number[])), [userId]);
+
+  // The database gives this only to the host and to guests with a confirmed booking.
+  const spot = useAsync(() => (userId ? staySpot(id) : Promise.resolve(null)), [id, userId], { fresh: true });
 
   const [range, setRange] = useState<Range>(linked);
   const [asked, setGuests] = useState(guestCount(p.guests, 30));
@@ -221,8 +224,16 @@ export default function StayPage() {
 
           {!desktop ? <View style={{ marginTop: 28 }}>{bookingBox}</View> : null}
 
-          <Section title="Where you'll be" sub={`${st.area ? `${st.area}, ` : ''}${st.city.name}. The exact spot is shared after booking.`}>
-            <StayMap label="Map of the area" pinAt={{ lat: st.lat, lng: st.lng }} zoom={14} height={320} />
+          <Section title="Where you'll be" sub={`${st.area ? `${st.area}, ` : ''}${st.city.name}. ${
+            isHost && spot.data ? 'This is the exact spot. Guests see it once their booking is confirmed; until then, only an approximate area.'
+              : spot.data ? 'This is the exact spot, shown because you have a booking here.'
+                : 'The place is somewhere in this circle, not in the middle of it. You see the exact spot once a booking is confirmed.'}`}>
+            {spot.error ? <Status error={spot.error} onRetry={spot.reload} /> : null}
+            {spot.data ? (
+              <StayMap label="Map with the exact spot" pinAt={spot.data} height={320} />
+            ) : (
+              <StayMap label="Map of the approximate area" area={{ lat: st.lat, lng: st.lng, metres: AREA_RADIUS_M }} height={320} />
+            )}
           </Section>
 
           <Section title={st.rating_count ? `${Number(st.rating_avg).toFixed(2)} · ${st.rating_count} review${st.rating_count > 1 ? 's' : ''}` : 'Reviews'}>

@@ -25,6 +25,11 @@ expo-env.d.ts
 .lighthouseci/
 lighthouse/
 
+# Browser tests
+e2e/.build/
+playwright-report/
+test-results/
+
 # debug
 npm-debug.*
 yarn-debug.*

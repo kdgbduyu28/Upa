@@ -308,10 +308,55 @@ describe('reviews', () => {
     expect(r.rows[0].rating_count).toBe(1);
   });
 
+  it('can be reworded by their author, but not moved to another stay or booking', async () => {
+    const s = await addStay(db, HOST);
+    const elsewhere = await addStay(db, OTHER);
+    const [b] = await book(GUEST, s, 1, 2);
+    const [b2] = await book(GUEST, elsewhere, 1, 2);
+    await db.query(`update bookings set status = 'completed' where id = $1`, [b.id]);
+    await asUser(db, GUEST, `insert into reviews (booking_id, stay_id, author_id, rating) values ($1, $2, $3, 5)`, [b.id, s, GUEST]);
+
+    await asUser(db, GUEST, `update reviews set rating = 3, body = 'Noisy at night' where booking_id = $1`, [b.id]);
+    expect(await failure(() => asUser(db, GUEST, `update reviews set stay_id = $1`, [elsewhere]))).toMatch(/permission denied/);
+    expect(await failure(() => asUser(db, GUEST, `update reviews set booking_id = $1`, [b2.id]))).toMatch(/permission denied/);
+
+    const r = await db.query<{ stay_id: number; rating: number }>(`select stay_id, rating from reviews`);
+    expect(r.rows.map((x) => [Number(x.stay_id), x.rating])).toEqual([[s, 3]]);
+  });
+
   it('complete_past_bookings finishes confirmed stays whose check-out passed', async () => {
     const s = await addStay(db, HOST);
     await db.query(`insert into bookings (stay_id, guest_id, during, status) values ($1, $2, daterange(current_date - 5, current_date - 2), 'confirmed')`, [s, GUEST]);
     const r = await db.query<{ n: number }>(`select complete_past_bookings() as n`);
     expect(r.rows[0].n).toBe(1);
+  });
+});
+
+describe('deleting a stay', () => {
+  const remove = (s: number) => asUser(db, HOST, `delete from stays where id = $1 returning id`, [s]);
+
+  it('is refused while guests have bookings on it, finished ones included', async () => {
+    const s = await addStay(db, HOST);
+    const [b] = await book(GUEST, s, 1, 2);
+    for (const status of ['pending', 'confirmed', 'completed']) {
+      await db.query(`update bookings set status = $2 where id = $1`, [b.id, status]);
+      expect(await failure(() => remove(s))).toMatch(/Unlist it/);
+    }
+    expect((await db.query(`select 1 from bookings`)).rows).toHaveLength(1);
+  });
+
+  it('works when there are only cancelled bookings and blocked dates', async () => {
+    const s = await addStay(db, HOST);
+    const [b] = await book(GUEST, s, 1, 2);
+    await db.query(`update bookings set status = 'cancelled' where id = $1`, [b.id]);
+    await asUser(db, HOST, `select block_dates($1, current_date + 5, current_date + 6)`, [s]);
+    expect(await remove(s)).toHaveLength(1);
+  });
+
+  it('still lets a whole account be removed', async () => {
+    const s = await addStay(db, HOST);
+    await book(GUEST, s, 1, 2);
+    await db.query(`delete from auth.users where id = $1`, [HOST]);
+    expect((await db.query(`select 1 from stays`)).rows).toHaveLength(0);
   });
 });

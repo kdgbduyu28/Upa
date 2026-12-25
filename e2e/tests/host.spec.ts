@@ -59,6 +59,22 @@ test('a delete that fails is reported', async ({ page, backend }) => {
   backend.writes['DELETE stays'] = broken;
   await signIn(page, host, '/host/stays/1');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete for good' }).click();
   await expect(page.getByRole('alert')).toContainText('The sample database is down');
   await expect(page).toHaveURL('/host/stays/1');
+});
+
+test('deleting a place asks first', async ({ page, backend }) => {
+  backend.writes['DELETE stays'] = () => new Reply(204);
+  await signIn(page, host, '/host/stays/1');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(seen(page, /can’t be undone/)).toBeVisible();
+  await page.getByRole('button', { name: 'Keep it' }).click();
+  await expect(seen(page, /can’t be undone/)).toHaveCount(0);
+  expect(backend.sent('DELETE stays')).toEqual([]);
+
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page).toHaveURL('/host');
+  expect(backend.sent('DELETE stays')).toHaveLength(1);
 });

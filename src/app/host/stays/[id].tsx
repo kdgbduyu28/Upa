@@ -54,6 +54,7 @@ export default function StayEditor() {
   const [d, setD] = useState<StayDraft>(EMPTY);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: 'good' | 'error'; text: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (ready && !me) router.replace(`/sign-in?next=/host/stays/${raw}`);
@@ -90,6 +91,21 @@ export default function StayEditor() {
       if (isNew) router.replace(`/host/stays/${saved}`);
     } catch (e) {
       setMsg({ tone: 'error', text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async () => {
+    if (!id) return;
+    setBusy('delete');
+    try {
+      await deleteStay(id);
+      router.replace('/host');
+    } catch (e) {
+      // The database refuses when guests have booked it, and says to unlist it.
+      setMsg({ tone: 'error', text: (e as Error).message });
+      setDeleting(false);
     } finally {
       setBusy(null);
     }
@@ -219,17 +235,18 @@ export default function StayEditor() {
             <Button kind="teal" icon="globe-outline" title="Save and list it" onPress={() => save(true)} disabled={problems.length > 0} />
           )}
           {!isNew ? (
-            <Button kind="danger" icon="trash-outline" title="Delete" onPress={async () => {
-              if (!id) return;
-              try {
-                await deleteStay(id);
-                router.replace('/host');
-              } catch (e) {
-                setMsg({ tone: 'error', text: (e as Error).message });
-              }
-            }} />
+            <Button kind="danger" icon="trash-outline" title="Delete" onPress={() => { setMsg(null); setDeleting(true); }} />
           ) : null}
         </Row>
+        {deleting ? (
+          <Card style={{ gap: 10 }}>
+            <Notice tone="warn">Delete this place for good? This can’t be undone. To hide it from guests for now, unlist it instead.</Notice>
+            <Row gap={8} wrap>
+              <Button kind="danger" title="Delete for good" onPress={remove} loading={busy === 'delete'} />
+              <Button kind="secondary" title="Keep it" onPress={() => setDeleting(false)} disabled={busy === 'delete'} />
+            </Row>
+          </Card>
+        ) : null}
       </View>
 
       {id ? <Availability stayId={id} nightly={d.nightly_php} /> : null}

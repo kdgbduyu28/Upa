@@ -9,7 +9,7 @@ export default function About() {
   return (
     <Page max={760}>
       <Stack.Screen options={{ title: 'About the data · Upa' }} />
-      <T v="h1">About the data</T>
+      <T v="h1" level={1}>About the data</T>
       <T color={C.muted} style={{ marginTop: 4 }}>
         Upa is a portfolio project. It shows what PostgreSQL can do with real Philippine rental data and a demo booking site.
       </T>

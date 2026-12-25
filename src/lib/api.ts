@@ -1,4 +1,5 @@
 // Typed wrappers around the database's RPC functions and tables.
+import { cleanPhoto } from './photo';
 import { db } from './supabase';
 
 export type Offer = 'rent' | 'sale';
@@ -56,7 +57,9 @@ export type Stay = {
   area: string; bedrooms: number; bathrooms: number; max_guests: number; floor_sqm: number | null;
   nightly_php: number; monthly_php: number | null; cleaning_fee_php: number; min_nights: number;
   instant_book: boolean; amenities: string[]; photos: string[]; art_seed: number; published: boolean;
-  rating_avg: number | null; rating_count: number; lat: number; lng: number;
+  rating_avg: number | null; rating_count: number;
+  /** Approximate, for everyone: see staySpot. */
+  lat: number; lng: number;
   city: { slug: string; name: string }; host: { id: string; display_name: string; bio: string | null; avatar_url: string | null; created_at: string };
 };
 
@@ -86,13 +89,6 @@ export type Review = { id: number; rating: number; body: string; created_at: str
 export type Rate = { id: number; stay_id: number; during: string; nightly_php: number; label: string };
 
 // ---------------------------------------------------------------------------
-
-/** Postgres "[2026-12-01,2026-12-04)" → ["2026-12-01", "2026-12-04"] (inclusive start, exclusive end). */
-export function parseRange(r: string): [string, string] {
-  const m = r.match(/^[[(]([^,]*),([^)\]]*)[)\]]$/);
-  if (!m) return [r, r];
-  return [m[1], m[2]];
-}
 
 async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await db().rpc(fn, args);
@@ -250,6 +246,24 @@ export async function getStay(id: number): Promise<Stay | null> {
   return data ? toStay(data) : null;
 }
 
+/** The real spot is always within this distance of a stay's own lat and lng (450 m, plus a margin). */
+export const AREA_RADIUS_M = 500;
+
+/** Where a stay really is, or null unless you host it or have a confirmed or completed booking. Needs a signed-in user. */
+export async function staySpot(id: number): Promise<{ lat: number; lng: number } | null> {
+  const { data, error } = await db().from('stay_spots').select('location').eq('stay_id', id).maybeSingle();
+  if (error) throw new ApiError(error.message, null, error.code);
+  if (!data) return null;
+  const [lng, lat] = pointOf(data.location);
+  return { lat, lng };
+}
+
+/** A stay for its host to edit, with the real spot. */
+export async function getMyStay(id: number): Promise<Stay | null> {
+  const [stay, spot] = await Promise.all([getStay(id), staySpot(id)]);
+  return stay && { ...stay, ...spot };
+}
+
 export async function myStays(hostId: string): Promise<Stay[]> {
   const { data, error } = await db().from('stays').select(STAY_SELECT).eq('host_id', hostId).order('created_at', { ascending: false });
   if (error) throw new ApiError(error.message, null, error.code);
@@ -316,7 +330,8 @@ export async function saveStay(hostId: string, id: number | null, d: StayDraft):
   if (cityErr) throw new ApiError(cityErr.message, null, cityErr.code);
   const row = {
     title: d.title, description: d.description, kind: d.kind, city_id: cityRow.id, area: d.area,
-    // PostgREST accepts EWKT for geography columns.
+    // PostgREST accepts EWKT for geography columns. The database keeps this point
+    // private and stores an approximate one in its place.
     location: `SRID=4326;POINT(${d.lng} ${d.lat})`,
     bedrooms: d.bedrooms, bathrooms: d.bathrooms, max_guests: d.max_guests, floor_sqm: d.floor_sqm,
     nightly_php: d.nightly_php, monthly_php: d.monthly_php, cleaning_fee_php: d.cleaning_fee_php,
@@ -370,13 +385,14 @@ export async function updateProfile(id: string, patch: { display_name?: string; 
   if (error) throw new ApiError(error.message, null, error.code);
 }
 
-/** Uploads a photo to the stay-photos bucket and returns its public URL. */
-export async function uploadPhoto(userId: string, file: { uri: string; mimeType?: string | null }): Promise<string> {
-  const res = await fetch(file.uri);
-  const blob = await res.blob();
-  const ext = (file.mimeType ?? blob.type ?? 'image/jpeg').split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg';
+/**
+ * Uploads a photo to the stay-photos bucket and returns its public URL. Where and
+ * when it was taken is removed first, since anyone can download it.
+ */
+export async function uploadPhoto(userId: string, file: { uri: string }): Promise<string> {
+  const { bytes, type, ext } = cleanPhoto(await (await fetch(file.uri)).arrayBuffer());
   const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await db().storage.from('stay-photos').upload(path, blob, { contentType: file.mimeType ?? blob.type, upsert: false });
+  const { error } = await db().storage.from('stay-photos').upload(path, bytes, { contentType: type, upsert: false });
   if (error) throw new ApiError(error.message, null, null);
   return db().storage.from('stay-photos').getPublicUrl(path).data.publicUrl;
 }

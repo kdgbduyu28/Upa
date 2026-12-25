@@ -6,8 +6,15 @@ export type Async<T> = { data: T | undefined; error: Error | null; loading: bool
 /**
  * Runs `fn` whenever `deps` change and keeps the latest result. Results of
  * superseded calls are dropped, so fast typing never shows stale results.
+ *
+ * While a new request runs, `data` is still the last answer, which suits a list
+ * being refined. With `fresh`, it is empty until the answer for the current
+ * `deps` arrives: use it where the old answer would be wrong under the new
+ * heading, such as a price for other dates.
  */
-export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): Async<T> {
+export function useAsync<T>(fn: () => Promise<T>, deps: (string | number | boolean | null | undefined)[], { fresh = false } = {}): Async<T> {
+  const key = JSON.stringify(deps);
+  const [answered, setAnswered] = useState<string | null>(null);
   const [data, setData] = useState<T>();
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(true);
@@ -23,12 +30,15 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): Async<T> {
       (d) => {
         if (mine !== seq.current) return;
         setData(d);
+        setAnswered(key);
         setError(null);
         setLoading(false);
       },
       (e: Error) => {
         if (mine !== seq.current) return;
+        if (fresh) setData(undefined);
         setError(e);
+        setAnswered(key);
         setLoading(false);
       },
     );
@@ -36,6 +46,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): Async<T> {
   }, [...deps, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  if (fresh && answered !== key) return { data: undefined, error: null, loading: true, reload };
   return { data, error, loading, reload };
 }
 

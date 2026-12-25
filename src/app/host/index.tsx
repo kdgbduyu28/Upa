@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { StayArt } from '../../components/StayArt';
 import { Button, Card, Notice, Page, Pill, Row, Section, Stat, Status, T } from '../../components/ui';
-import { myBookings, myStays, parseRange, setBookingStatus, type BookingWithStay } from '../../lib/api';
+import { myBookings, myStays, setBookingStatus, type BookingWithStay } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { daysBetween, fmtRange, php, today } from '../../lib/format';
+import { parseRange } from '../../lib/booking';
+import { addDays, daysBetween, fmtRange, php, plural, today } from '../../lib/format';
 import { useAsync, useLayout } from '../../lib/hooks';
 import { supabase } from '../../lib/supabase';
 import { C } from '../../theme';
@@ -51,7 +52,7 @@ export default function HostDashboard() {
     .filter((b) => (b.status === 'confirmed' || b.status === 'completed') && parseRange(b.during)[0] >= monthStart && parseRange(b.during)[0].slice(0, 7) === t.slice(0, 7))
     .reduce((sum, b) => sum + Number(b.total_php), 0);
   // Nights booked inside the window [today, today + 30).
-  const t30 = addDaysLocal(t, 30);
+  const t30 = addDays(t, 30);
   const booked30 = onMine
     .filter((b) => b.status === 'confirmed' || b.status === 'completed')
     .reduce((n, b) => {
@@ -74,7 +75,7 @@ export default function HostDashboard() {
       <Stack.Screen options={{ title: 'Hosting · Upa' }} />
       <Row justify="space-between" wrap gap={12}>
         <View>
-          <T v="h1">Hosting</T>
+          <T v="h1" level={1}>Hosting</T>
           <Row gap={6}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: live ? '#2E9E4F' : C.muted }} />
             <T v="small" color={C.muted}>{live ? 'Live: new bookings appear here instantly' : 'Connecting to live updates…'}</T>
@@ -89,7 +90,7 @@ export default function HostDashboard() {
           <Stat label="Requests waiting" value={String(pending.length)} />
           <Stat label="Upcoming stays" value={String(upcoming.length)} />
           <Stat label="Booked this month" value={php(earned)} />
-          <Stat label="Next 30 days booked" value={`${occupancy}%`} sub={`${booked30} nights across ${stays.data?.length ?? 0} places`} />
+          <Stat label="Next 30 days booked" value={`${occupancy}%`} sub={`${plural(booked30, 'night')} across ${plural(stays.data?.length ?? 0, 'place')}`} />
         </Row>
       </Card>
 
@@ -100,7 +101,7 @@ export default function HostDashboard() {
             {pending.map((b) => <Request key={b.id} b={b} onDone={bookings.reload} />)}
           </Section>
           <Section title="Upcoming">
-            <Status empty={!bookings.loading && !upcoming.length} emptyText="No confirmed stays coming up." />
+            <Status empty={!bookings.loading && !bookings.error && !upcoming.length} emptyText="No confirmed stays coming up." />
             {upcoming.slice(0, 12).map((b) => {
               const [a, z] = parseRange(b.during);
               return (
@@ -119,7 +120,7 @@ export default function HostDashboard() {
           <Section title="Your places">
             <Status loading={stays.loading} error={stays.error} empty={!stays.loading && !stays.data?.length} emptyText="You haven't listed a place yet." />
             {stays.data?.map((s) => (
-              <Card key={s.id} pad={12} onPress={() => router.push(`/host/stays/${s.id}`)} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+              <Card key={s.id} pad={12} href={`/host/stays/${s.id}`} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                 <StayArt seed={s.art_seed} kind={s.kind} photo={s.photos[0]} style={{ width: wide ? 120 : 88 }} rounded={10} />
                 <View style={{ flex: 1, gap: 3 }}>
                   <T v="label" numberOfLines={2}>{s.title}</T>
@@ -136,12 +137,6 @@ export default function HostDashboard() {
       </View>
     </Page>
   );
-}
-
-function addDaysLocal(day: string, n: number) {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 }
 
 function Request({ b, onDone }: { b: BookingWithStay; onDone: () => void }) {
@@ -163,10 +158,10 @@ function Request({ b, onDone }: { b: BookingWithStay; onDone: () => void }) {
   return (
     <Card style={{ gap: 8 }}>
       <Row justify="space-between" wrap>
-        <T v="label">{b.guest?.display_name ?? 'Guest'} · {b.guests} guest{b.guests > 1 ? 's' : ''}</T>
+        <T v="label">{b.guest?.display_name ?? 'Guest'} · {plural(b.guests, 'guest')}</T>
         <T v="label">{php(b.total_php)}</T>
       </Row>
-      <T v="small" color={C.muted}>{fmtRange(a, z)} · {daysBetween(a, z)} nights · {b.stay.title}</T>
+      <T v="small" color={C.muted}>{fmtRange(a, z)} · {plural(daysBetween(a, z), 'night')} · {b.stay.title}</T>
       {b.note ? <T v="small">“{b.note}”</T> : null}
       <Row gap={8}>
         <Button small title="Confirm" icon="checkmark" loading={busy === 'confirmed'} onPress={() => act('confirmed')} />

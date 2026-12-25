@@ -1,13 +1,12 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Linking, View } from 'react-native';
 import { Bars, BandChart } from '../../components/Chart';
-import { Button, Card, Chip, Notice, Page, Pill, Row, Section, Segmented, Stat, Status, T } from '../../components/ui';
+import { aria, Button, Card, Chip, Choices, Icon, Notice, Page, Pill, Row, Section, Segmented, Stat, Status, T } from '../../components/ui';
 import {
   grossYield, lastScrape, marketAreas, marketCities, marketCompare, marketSnapshot, marketTrend, priceIndex, stayVsLease,
   type MarketKind, type Offer,
 } from '../../lib/api';
-import { ago, fmtMonth, pct, php, phpShort } from '../../lib/format';
+import { ago, fmtMonth, pct, php, phpShort, plural } from '../../lib/format';
 import { useAsync, useLayout } from '../../lib/hooks';
 import { C } from '../../theme';
 
@@ -25,17 +24,20 @@ export default function Market() {
   const params = useLocalSearchParams<{ city?: string; offer?: Offer; kind?: MarketKind; beds?: string }>();
   const city = params.city ?? 'makati';
   const offer: Offer = params.offer === 'sale' ? 'sale' : 'rent';
-  const kind: MarketKind = (KINDS.find((k) => k.value === params.kind)?.value ?? 'condo');
+  const kinds = offer === 'sale' ? KINDS.slice(0, 2) : KINDS;
+  const kind: MarketKind = kinds.find((k) => k.value === params.kind)?.value ?? 'condo';
   const beds = params.beds != null ? Number(params.beds) : -1;
   const set = (p: Record<string, string | number>) => router.setParams(Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])));
 
+  // Headings change at once, so figures for the last choice must not sit under them.
+  const fresh = { fresh: true };
   const cities = useAsync(marketCities, []);
-  const snap = useAsync(() => marketSnapshot(city, offer, kind, beds), [city, offer, kind, beds]);
-  const trend = useAsync(() => marketTrend(city, offer, kind, beds, 12), [city, offer, kind, beds]);
-  const compare = useAsync(() => marketCompare(offer, kind, beds), [offer, kind, beds]);
-  const areas = useAsync(() => marketAreas(city, offer, kind, beds), [city, offer, kind, beds]);
-  const yld = useAsync(() => grossYield(city, kind, beds), [city, kind, beds]);
-  const svl = useAsync(() => stayVsLease(city), [city]);
+  const snap = useAsync(() => marketSnapshot(city, offer, kind, beds), [city, offer, kind, beds], fresh);
+  const trend = useAsync(() => marketTrend(city, offer, kind, beds, 12), [city, offer, kind, beds], fresh);
+  const compare = useAsync(() => marketCompare(offer, kind, beds), [offer, kind, beds], fresh);
+  const areas = useAsync(() => marketAreas(city, offer, kind, beds), [city, offer, kind, beds], fresh);
+  const yld = useAsync(() => grossYield(city, kind, beds), [city, kind, beds], fresh);
+  const svl = useAsync(() => stayVsLease(city), [city], fresh);
   const bsp = useAsync(priceIndex, []);
   const scrape = useAsync(lastScrape, []);
 
@@ -45,27 +47,23 @@ export default function Market() {
 
   const pickers = (
     <Card style={{ gap: 14 }}>
-      <View style={{ gap: 6 }}>
-        <T v="label">City</T>
+      <Choices label="City">
         <Row gap={6} wrap>
           {(cities.data ?? []).map((c) => (
             <Chip key={c.slug} label={c.name} on={c.slug === city} onPress={() => set({ city: c.slug })} />
           ))}
         </Row>
-      </View>
+      </Choices>
       <Row gap={16} wrap>
-        <View style={{ gap: 6 }}>
-          <T v="label">Looking to</T>
+        <Choices label="Looking to">
           <Segmented value={offer} onChange={(v) => set({ offer: v })} options={[{ value: 'rent', label: 'Rent' }, { value: 'sale', label: 'Buy' }]} />
-        </View>
-        <View style={{ gap: 6 }}>
-          <T v="label">Type</T>
-          <Segmented value={kind} onChange={(v) => set({ kind: v })} options={offer === 'sale' ? KINDS.slice(0, 2) : KINDS} />
-        </View>
-        <View style={{ gap: 6 }}>
-          <T v="label">Bedrooms</T>
+        </Choices>
+        <Choices label="Type">
+          <Segmented value={kind} onChange={(v) => set({ kind: v })} options={kinds} />
+        </Choices>
+        <Choices label="Bedrooms">
           <Segmented value={beds} onChange={(v) => set({ beds: v })} options={BEDS} />
-        </View>
+        </Choices>
       </Row>
     </Card>
   );
@@ -74,7 +72,7 @@ export default function Market() {
     <Page>
       <Stack.Screen options={{ title: `${cityName} ${kind} ${offer === 'rent' ? 'rent' : 'prices'} · Merkado · Upa` }} />
       <View style={{ gap: 4 }}>
-        <T v="h1">Merkado</T>
+        <T v="h1" level={1}>Merkado</T>
         <T color={C.muted}>
           Asking prices from public listings on Dot Property, collected daily
           {scrape.data ? ` (last run ${ago(scrape.data.finished_at)}, ${scrape.data.seen.toLocaleString()} listings seen)` : ''}.
@@ -84,7 +82,8 @@ export default function Market() {
       <View style={{ marginTop: 16 }}>{pickers}</View>
 
       <Section title={`${kind[0].toUpperCase()}${kind.slice(1)}s for ${offer === 'rent' ? 'rent' : 'sale'} in ${cityName}`}
-        sub={s ? `${fmtMonth(s.month)} · ${s.n} listings` : undefined}>
+        sub={s ? `${fmtMonth(s.month)} · ${plural(s.n, 'listing')}` : undefined}>
+        <View {...aria({ 'aria-live': 'polite' })}>
         <Status loading={snap.loading} error={snap.error} onRetry={snap.reload}
           empty={!snap.loading && !s} emptyText="Not enough listings for this combination yet. Try another type or bedroom count." />
         {s ? (
@@ -99,10 +98,11 @@ export default function Market() {
             </Row>
             <Row gap={8} wrap>
               <Button small kind="secondary" icon="open-outline" title="See these listings on Dot Property" onPress={() => Linking.openURL(s.source_url)} />
-              {offer === 'rent' ? <Button small kind="teal" icon="pricetag-outline" title="Check a rent" onPress={() => router.push(`/market/check?city=${city}&kind=${kind}&beds=${Math.max(beds, 1)}`)} /> : null}
+              {offer === 'rent' ? <Button small kind="teal" icon="pricetag-outline" title="Check a rent" onPress={() => router.push(`/market/check?city=${city}&kind=${kind}&beds=${beds < 0 ? 1 : beds}`)} /> : null}
             </Row>
           </Card>
         ) : null}
+        </View>
       </Section>
 
       <View style={{ flexDirection: desktop ? 'row' : 'column', gap: desktop ? 24 : 0, alignItems: 'flex-start' }}>
@@ -113,7 +113,7 @@ export default function Market() {
             {trend.data?.length ? (
               <Card>
                 <BandChart points={trend.data} />
-                {trend.data.length < 3 ? <T v="small" color={C.muted}>Collection started recently, so there are only {trend.data.length} month(s) so far.</T> : null}
+                {trend.data.length < 3 ? <T v="small" color={C.muted}>Collection started recently, so there are only {plural(trend.data.length, 'month')} so far.</T> : null}
               </Card>
             ) : null}
           </Section>
@@ -198,7 +198,7 @@ export default function Market() {
       </View>
       <Row style={{ marginTop: 12 }}>
         <Button small kind="ghost" icon="information-circle-outline" title="How the data is collected" onPress={() => router.push('/about')} />
-        <Ionicons name="code-slash" size={14} color={C.muted} />
+        <Icon name="code-slash" size={14} color={C.muted} />
         <Button small kind="ghost" title="See the SQL" onPress={() => router.push('/under-the-hood#market')} />
       </Row>
     </Page>

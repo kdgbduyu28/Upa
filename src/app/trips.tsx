@@ -1,13 +1,14 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { StayArt } from '../components/StayArt';
-import { Button, Card, Field, Notice, Page, Pill, Row, Section, Status, T } from '../components/ui';
-import { addReview, myBookings, parseRange, setBookingStatus, type BookingWithStay } from '../lib/api';
+import { aria, Button, Card, Field, Icon, Notice, Page, Pill, Row, Section, Status, T } from '../components/ui';
+import { addReview, myBookings, setBookingStatus, type BookingWithStay } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { fmtRange, php, today } from '../lib/format';
+import { parseRange, tripState } from '../lib/booking';
+import { fmtRange, php, plural, today } from '../lib/format';
 import { useAsync, useLayout } from '../lib/hooks';
+import { linkTo } from '../lib/link';
 import { C } from '../theme';
 
 const STATUS_PILL = {
@@ -15,6 +16,7 @@ const STATUS_PILL = {
   confirmed: { tone: 'good', label: 'Confirmed' },
   completed: { tone: 'neutral', label: 'Completed' },
   cancelled: { tone: 'bad', label: 'Cancelled' },
+  lapsed: { tone: 'neutral', label: 'Not answered in time' },
 } as const;
 
 export default function Trips() {
@@ -27,17 +29,16 @@ export default function Trips() {
     if (ready && !session) router.replace('/sign-in?next=/trips');
   }, [ready, session]);
 
-  const t = today();
   const mine = (data.data ?? []).filter((b) => b.guest_id === me && b.kind === 'booking');
-  const upcoming = mine.filter((b) => (b.status === 'pending' || b.status === 'confirmed') && parseRange(b.during)[1] > t);
-  const past = mine.filter((b) => b.status === 'completed').reverse();
-  const cancelled = mine.filter((b) => b.status === 'cancelled').reverse();
+  const upcoming = mine.filter((b) => tripState(b) === 'upcoming');
+  const past = mine.filter((b) => tripState(b) === 'past').reverse();
+  const cancelled = mine.filter((b) => ['cancelled', 'lapsed'].includes(tripState(b))).reverse();
   const just = booked ? mine.find((b) => b.id === Number(booked)) : null;
 
   return (
     <Page max={900}>
       <Stack.Screen options={{ title: 'Trips · Upa' }} />
-      <T v="h1">Trips</T>
+      <T v="h1" level={1}>Trips</T>
       {just ? (
         <View style={{ marginTop: 16 }}>
           <Notice tone="good" title={just.status === 'confirmed' ? "You're booked!" : 'Request sent'}>
@@ -49,7 +50,7 @@ export default function Trips() {
       <Status loading={data.loading} error={data.error} onRetry={data.reload} />
 
       <Section title="Upcoming">
-        {!data.loading && !upcoming.length ? (
+        {!data.loading && !data.error && !upcoming.length ? (
           <Card style={{ gap: 10, alignItems: 'flex-start' }}>
             <T color={C.muted}>No trips planned yet.</T>
             <Button title="Find a stay" icon="search" onPress={() => router.push('/stays')} />
@@ -80,6 +81,7 @@ function TripRow({ b, onChange, reviewer }: { b: BookingWithStay; onChange: () =
   const [err, setErr] = useState<string | null>(null);
   const [rating, setRating] = useState(0);
   const [body, setBody] = useState('');
+  const pill = STATUS_PILL[tripState(b) === 'lapsed' ? 'lapsed' : b.status];
   const canCancel = (b.status === 'pending' || b.status === 'confirmed') && from > today();
   const canReview = reviewer && b.status === 'completed' && !b.review;
 
@@ -98,13 +100,13 @@ function TripRow({ b, onChange, reviewer }: { b: BookingWithStay; onChange: () =
 
   return (
     <Card style={{ gap: 12 }}>
-      <Pressable onPress={() => router.push(`/stays/${b.stay.id}`)} style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+      <Pressable {...linkTo(`/stays/${b.stay.id}`)} style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
         <StayArt seed={b.stay.art_seed} kind={b.stay.kind} photo={b.stay.photos?.[0]} style={{ width: wide ? 140 : 96 }} rounded={10} />
         <View style={{ flex: 1, gap: 4 }}>
           <T v="label" numberOfLines={2}>{b.stay.title}</T>
-          <T v="small" color={C.muted}>{b.stay.city.name} · {fmtRange(from, to)} · {b.guests} guest{b.guests > 1 ? 's' : ''}</T>
+          <T v="small" color={C.muted}>{b.stay.city.name} · {fmtRange(from, to)} · {plural(b.guests, 'guest')}</T>
           <Row gap={8} wrap>
-            <Pill tone={STATUS_PILL[b.status].tone} label={STATUS_PILL[b.status].label} />
+            <Pill tone={pill.tone} label={pill.label} />
             <T v="small" style={{ fontWeight: '700' }}>{php(b.total_php)}</T>
             {b.review ? <Pill icon="star" label={`You rated ${b.review.rating}`} /> : null}
           </Row>
@@ -119,10 +121,10 @@ function TripRow({ b, onChange, reviewer }: { b: BookingWithStay; onChange: () =
       {canReview ? (
         <View style={{ gap: 8 }}>
           <T v="label">How was it?</T>
-          <Row gap={4}>
+          <Row gap={4} {...aria({ role: 'group', 'aria-label': 'Your rating' })}>
             {[1, 2, 3, 4, 5].map((n) => (
-              <Pressable key={n} onPress={() => setRating(n)} accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}>
-                <Ionicons name={n <= rating ? 'star' : 'star-outline'} size={26} color={C.gold} />
+              <Pressable key={n} onPress={() => setRating(n)} accessibilityRole="button" {...aria({ 'aria-pressed': n === rating })} accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}>
+                <Icon name={n <= rating ? 'star' : 'star-outline'} size={26} color={C.gold} />
               </Pressable>
             ))}
           </Row>

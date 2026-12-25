@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, usePathname } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { signOut, useAuth } from '../lib/auth';
 import { useLayout } from '../lib/hooks';
+import { linkTo } from '../lib/link';
 import { C, MAX_WIDTH, themed } from '../theme';
-import { Row, T } from './ui';
+import { aria, Dialog, Icon, Row, T } from './ui';
 
 type NavItem = { href: string; label: string; icon: React.ComponentProps<typeof Ionicons>['name']; when?: 'signedIn' | 'host' };
 
@@ -30,20 +31,24 @@ export function TopBar() {
   const items = ITEMS.filter((i) => !i.when || (i.when === 'signedIn' ? !!session : !!profile?.is_host));
   const active = (href: string) => (href === '/market' ? path === '/market' : path.startsWith(href));
 
+  const current = (href: string) => aria({ 'aria-current': active(href) ? 'page' : undefined });
+  const navigate = (href: string) => linkTo(href, () => router.navigate(href as never));
+  const fromMenu = (href: string) => linkTo(href, () => { setOpen(false); router.push(href as never); });
+
   return (
-    <View style={[s.bar, { paddingTop: insets.top }]}>
+    <View {...aria({ role: 'banner' })} style={[s.bar, { paddingTop: insets.top }]}>
       <Row style={s.inner} justify="space-between">
-        <Pressable onPress={() => router.navigate('/')} accessibilityLabel="Upa home">
+        <Pressable {...navigate('/')} accessibilityLabel="Upa home">
           <Row gap={8}>
-            <View style={s.logo}><Ionicons name="home" size={16} color={C.onColor} /></View>
+            <View style={s.logo}><Icon name="home" size={16} color={C.onColor} /></View>
             <T v="h2" style={{ letterSpacing: -0.5 }}>upa</T>
           </Row>
         </Pressable>
 
         {desktop ? (
-          <Row gap={4}>
+          <Row gap={4} {...aria({ role: 'navigation', 'aria-label': 'Main' })}>
             {items.map((i) => (
-              <Pressable key={i.href} onPress={() => router.navigate(i.href as never)} style={[s.link, active(i.href) && s.linkOn]}>
+              <Pressable key={i.href} {...navigate(i.href)} {...current(i.href)} style={[s.link, active(i.href) && s.linkOn]}>
                 <T v="small" style={{ fontWeight: active(i.href) ? '700' : '500' }}>{i.label}</T>
               </Pressable>
             ))}
@@ -53,57 +58,59 @@ export function TopBar() {
         <Row gap={8}>
           {session ? (
             wide ? (
-              <Pressable onPress={() => router.push('/account')} style={s.avatar} accessibilityLabel="Account">
+              <Pressable {...linkTo('/account')} style={s.avatar} accessibilityLabel="Account">
                 <T v="label" color={C.onColor}>{(profile?.display_name ?? '?').slice(0, 1).toUpperCase()}</T>
               </Pressable>
             ) : null
           ) : (
-            <Pressable onPress={() => router.push('/sign-in')} style={s.signIn} accessibilityRole="button">
+            <Pressable {...linkTo('/sign-in')} style={s.signIn}>
               <T v="small" style={{ fontWeight: '700' }}>Sign in</T>
             </Pressable>
           )}
           {!desktop ? (
-            <Pressable onPress={() => setOpen(true)} style={s.menuBtn} accessibilityLabel="Menu">
-              <Ionicons name="menu" size={22} color={C.text} />
+            <Pressable onPress={() => setOpen(true)} style={s.menuBtn} accessibilityRole="button" accessibilityLabel="Menu"
+              {...aria({ 'aria-haspopup': 'dialog', 'aria-expanded': open })}>
+              <Icon name="menu" size={22} color={C.text} />
             </Pressable>
           ) : null}
         </Row>
       </Row>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={s.scrim} onPress={() => setOpen(false)}>
-          <Pressable style={[s.sheet, { paddingTop: insets.top + 12 }]} onPress={(e) => e.stopPropagation()}>
-            {items.map((i) => (
-              <Pressable key={i.href} onPress={() => { setOpen(false); router.push(i.href as never); }} style={[s.sheetItem, active(i.href) && s.linkOn]}>
-                <Ionicons name={i.icon} size={20} color={C.text} />
-                <T v="h3">{i.label}</T>
-              </Pressable>
-            ))}
-            <View style={{ height: 1, backgroundColor: C.line, marginVertical: 8 }} />
-            {session ? (
-              <>
-                <Pressable onPress={() => { setOpen(false); router.push('/account'); }} style={s.sheetItem}>
-                  <Ionicons name="person-circle-outline" size={20} color={C.text} />
-                  <T v="h3">{profile?.display_name ?? 'Account'}</T>
-                </Pressable>
-                <Pressable onPress={() => { setOpen(false); signOut(); }} style={s.sheetItem}>
-                  <Ionicons name="log-out-outline" size={20} color={C.text} />
-                  <T v="h3">Sign out</T>
-                </Pressable>
-              </>
-            ) : (
-              <Pressable onPress={() => { setOpen(false); router.push('/sign-in'); }} style={s.sheetItem}>
-                <Ionicons name="log-in-outline" size={20} color={C.text} />
-                <T v="h3">Sign in</T>
-              </Pressable>
-            )}
-            <Pressable onPress={() => { setOpen(false); router.push('/about'); }} style={s.sheetItem}>
-              <Ionicons name="information-circle-outline" size={20} color={C.text} />
-              <T v="h3">About the data</T>
-            </Pressable>
+      <Dialog label="Menu" visible={open} onClose={() => setOpen(false)} style={{ alignItems: 'flex-end' }}>
+        <View style={[s.sheet, { paddingTop: insets.top + 12 }]}>
+          <Pressable onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Close menu" style={[s.menuBtn, { alignSelf: 'flex-end' }]}>
+            <Icon name="close" size={22} color={C.text} />
           </Pressable>
-        </Pressable>
-      </Modal>
+          {items.map((i) => (
+            <Pressable key={i.href} {...fromMenu(i.href)} {...current(i.href)} style={[s.sheetItem, active(i.href) && s.linkOn]}>
+              <Icon name={i.icon} size={20} color={C.text} />
+              <T v="h3">{i.label}</T>
+            </Pressable>
+          ))}
+          <View style={{ height: 1, backgroundColor: C.line, marginVertical: 8 }} />
+          {session ? (
+            <>
+              <Pressable {...fromMenu('/account')} style={s.sheetItem}>
+                <Icon name="person-circle-outline" size={20} color={C.text} />
+                <T v="h3">{profile?.display_name ?? 'Account'}</T>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => { setOpen(false); signOut(); }} style={s.sheetItem}>
+                <Icon name="log-out-outline" size={20} color={C.text} />
+                <T v="h3">Sign out</T>
+              </Pressable>
+            </>
+          ) : (
+            <Pressable {...fromMenu('/sign-in')} style={s.sheetItem}>
+              <Icon name="log-in-outline" size={20} color={C.text} />
+              <T v="h3">Sign in</T>
+            </Pressable>
+          )}
+          <Pressable {...fromMenu('/about')} style={s.sheetItem}>
+            <Icon name="information-circle-outline" size={20} color={C.text} />
+            <T v="h3">About the data</T>
+          </Pressable>
+        </View>
+      </Dialog>
     </View>
   );
 }
@@ -117,7 +124,6 @@ const s = themed(() => ({
   avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: C.teal, alignItems: 'center', justifyContent: 'center' },
   signIn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: C.line },
   menuBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  scrim: { flex: 1, backgroundColor: C.overlay, alignItems: 'flex-end' },
   sheet: { width: 300, maxWidth: '85%', height: '100%', backgroundColor: C.card, paddingHorizontal: 12, gap: 2 },
   sheetItem: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12 },
 }));

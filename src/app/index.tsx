@@ -3,10 +3,11 @@ import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { StayCard } from '../components/StayCard';
-import { Button, Card, Page, Pill, Row, Section, Status, T } from '../components/ui';
+import { Button, Card, Icon, Page, Pill, Row, Section, Status, T } from '../components/ui';
 import { lastScrape, marketCompare, searchStays } from '../lib/api';
 import { ago, php } from '../lib/format';
 import { useAsync, useLayout } from '../lib/hooks';
+import { linkTo } from '../lib/link';
 import { C, RADIUS, themed } from '../theme';
 
 const POSTGRES_FEATURES: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; body: string }[] = [
@@ -31,14 +32,14 @@ export default function Home() {
     <Page>
       <Stack.Screen options={{ title: 'Upa — rent in the Philippines, built on Postgres' }} />
       <View style={[s.hero, wide && { padding: 40 }]}>
-        <T v={wide ? 'display' : 'h1'} color={C.onColor} style={{ maxWidth: 640 }}>
+        <T v={wide ? 'display' : 'h1'} level={1} color={C.onColor} style={{ maxWidth: 640 }}>
           What rent really costs, and a place to stay tonight.
         </T>
         <T color={C.onColor} style={{ opacity: 0.9, maxWidth: 560, marginTop: 8 }}>
           Daily market figures from thousands of public listings, and stays you can book across 18 Philippine cities.
         </T>
         <View style={s.search}>
-          <Ionicons name="search" size={18} color={C.muted} />
+          <Icon name="search" size={18} color={C.muted} />
           <TextInput
             value={q}
             onChangeText={setQ}
@@ -53,7 +54,7 @@ export default function Home() {
         </View>
         <Row gap={8} wrap style={{ marginTop: 12 }}>
           {['Makati', 'Siargao surf', 'Tagaytay fireplace', 'Cebu IT Park', 'Boracay villa'].map((t) => (
-            <Pressable key={t} onPress={() => router.push(`/stays?q=${encodeURIComponent(t)}`)} style={s.suggest}>
+            <Pressable key={t} {...linkTo(`/stays?q=${encodeURIComponent(t)}`)} style={s.suggest}>
               <T v="small" color={C.onColor} style={{ fontWeight: '600' }}>{t}</T>
             </Pressable>
           ))}
@@ -70,7 +71,7 @@ export default function Home() {
         {market.data?.length ? (
           <Row gap={12} wrap align="stretch">
             {market.data.slice(0, desktop ? 6 : 4).map((c) => (
-              <Card key={c.city_slug} onPress={() => router.push(`/market?city=${c.city_slug}&beds=1`)} style={s.tile}>
+              <Card key={c.city_slug} href={`/market?city=${c.city_slug}&beds=1`} style={s.tile}>
                 <T v="small" color={C.muted}>{c.city_name}</T>
                 <T v="h2" style={{ fontVariant: ['tabular-nums'] }}>{php(c.median)}</T>
                 <Row gap={6}>
@@ -82,9 +83,9 @@ export default function Home() {
           </Row>
         ) : null}
         <Card style={{ flexDirection: wide ? 'row' : 'column', alignItems: wide ? 'center' : 'flex-start', gap: 12 }}>
-          <Ionicons name="pricetag-outline" size={24} color={C.teal} />
+          <Icon name="pricetag-outline" size={24} color={C.teal} />
           <View style={{ flex: 1 }}>
-            <T v="h3">Is your rent fair?</T>
+            <T v="h3" level={3}>Is your rent fair?</T>
             <T v="small" color={C.muted}>Enter what you pay. We rank it against active listings like yours.</T>
           </View>
           <Button kind="teal" title="Check my rent" onPress={() => router.push('/market/check')} />
@@ -107,9 +108,9 @@ export default function Home() {
         right={<Button small kind="ghost" title="Under the hood" icon="code-slash" onPress={() => router.push('/under-the-hood')} />}>
         <View style={s.grid}>
           {POSTGRES_FEATURES.map((f) => (
-            <Card key={f.title} style={[s.gridItem, { flexBasis: desktop ? '31%' : wide ? '47%' : '100%', gap: 6 }]} onPress={() => router.push('/under-the-hood')}>
-              <Ionicons name={f.icon} size={22} color={C.primary} />
-              <T v="h3">{f.title}</T>
+            <Card key={f.title} style={[s.gridItem, { flexBasis: desktop ? '31%' : wide ? '47%' : '100%', gap: 6 }]} href="/under-the-hood">
+              <Icon name={f.icon} size={22} color={C.primary} />
+              <T v="h3" level={3}>{f.title}</T>
               <T v="small" color={C.muted}>{f.body}</T>
             </Card>
           ))}
@@ -126,7 +127,8 @@ const s = themed(() => ({
     paddingLeft: 14, paddingRight: 6, paddingVertical: 6, marginTop: 20, maxWidth: 640,
   },
   searchInput: { flex: 1, fontSize: 16, color: C.text, paddingVertical: 8, minWidth: 0 },
-  suggest: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADIUS.pill, backgroundColor: 'rgba(255,255,255,0.18)' },
+  // A lighter wash than this drops white text below 4.5:1.
+  suggest: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADIUS.pill, backgroundColor: 'rgba(255,255,255,0.1)' },
   tile: { flexGrow: 1, flexBasis: 170, gap: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   gridItem: { flexGrow: 1 },

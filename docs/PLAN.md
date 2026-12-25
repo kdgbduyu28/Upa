@@ -78,9 +78,10 @@ short_stay_markets  city_id, month, adr_php, occupancy, active_listings, annual_
 price_index       quarter, segment condo|house|all, area NCR|AONCR|PH, value, yoy
 
 profiles          id → auth.users, display_name, avatar_url, is_host, created_at
-stays             id, host_id, title, description, kind, city_id, area, location geography(Point),
+stays             id, host_id, title, description, kind, city_id, area, location geography(Point) (approximate),
                   bedrooms, bathrooms, max_guests, floor_sqm, nightly_php, min_nights,
                   amenities jsonb, photos text[], art_seed int, published, search tsvector (generated)
+stay_spots        stay_id, location: the exact point, for the host and confirmed guests (trigger-written)
 stay_rates        stay_id, during daterange, nightly_php      EXCLUDE (stay_id =, during &&)
 bookings          id, stay_id, guest_id, during daterange, guests, kind booking|blackout,
                   status pending|confirmed|cancelled|completed, total_php, note

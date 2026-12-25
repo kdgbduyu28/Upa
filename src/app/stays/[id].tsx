@@ -1,18 +1,18 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Calendar, type Range } from '../../components/Calendar';
 import { StayArt } from '../../components/StayArt';
 import { StayMap } from '../../components/StayMap';
-import { Button, Card, Divider, Field, Notice, Page, Pill, Row, Section, Stars, Status, Stepper, T } from '../../components/ui';
+import { aria, Button, Card, Divider, Field, Icon, Notice, Page, Pill, Row, Section, Stars, Status, Stepper, T } from '../../components/ui';
 import {
-  ApiError, bookStay, favorites, getStay, quoteStay, setFavorite, stayCalendar, stayReviews,
+  ApiError, AREA_RADIUS_M, bookStay, favorites, getStay, quoteStay, setFavorite, stayCalendar, stayReviews, staySpot,
   type CalendarDay,
 } from '../../lib/api';
 import { amenityIcon, amenityLabel } from '../../lib/amenities';
 import { useAuth } from '../../lib/auth';
-import { addDays, BEDS_LABEL, fmtDayYear, fmtMonth, fmtRange, KIND_LABEL, php, today } from '../../lib/format';
+import { groupNights, guestCount, stayDates } from '../../lib/booking';
+import { addDays, BEDS_LABEL, fmtDayYear, fmtMonth, fmtRange, KIND_LABEL, manilaDay, php, plural, today } from '../../lib/format';
 import { useAsync, useLayout } from '../../lib/hooks';
 import { C } from '../../theme';
 
@@ -22,23 +22,31 @@ export default function StayPage() {
   const id = Number(p.id);
   const userId = useAuth((s) => s.session?.user.id ?? null);
 
-  const stay = useAsync(() => getStay(id), [id]);
+  const linked = stayDates(p.in, p.out);
+
+  const stay = useAsync(() => getStay(id), [id], { fresh: true });
   const reviews = useAsync(() => stayReviews(id), [id]);
-  const [from, setFrom] = useState(() => today().slice(0, 8) + '01');
+  const [from, setFrom] = useState(() => (linked.checkIn ?? today()).slice(0, 8) + '01');
   const cal = useAsync(() => stayCalendar(id, from, addDays(from, 70)), [id, from]);
   const days = useMemo(() => new Map<string, CalendarDay>((cal.data ?? []).map((d) => [d.day, d])), [cal.data]);
   const favs = useAsync(() => (userId ? favorites() : Promise.resolve([] as number[])), [userId]);
 
-  const [range, setRange] = useState<Range>({ checkIn: p.in ?? null, checkOut: p.out ?? null });
-  const [guests, setGuests] = useState(Number(p.guests ?? 1) || 1);
+  // The database gives this only to the host and to guests with a confirmed booking.
+  const spot = useAsync(() => (userId ? staySpot(id) : Promise.resolve(null)), [id, userId], { fresh: true });
+
+  const [range, setRange] = useState<Range>(linked);
+  const [asked, setGuests] = useState(guestCount(p.guests, 30));
   const [note, setNote] = useState('');
   const [booking, setBooking] = useState(false);
   const [bookError, setBookError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const ready = range.checkIn && range.checkOut;
+  // Fresh: never show, or let anyone book on, the price of the dates picked before.
   const quote = useAsync(
     () => (ready ? quoteStay(id, range.checkIn!, range.checkOut!) : Promise.resolve(null)),
     [id, range.checkIn, range.checkOut],
+    { fresh: true },
   );
 
   const st = stay.data;
@@ -50,6 +58,7 @@ export default function StayPage() {
     );
   }
 
+  const guests = Math.min(asked, st.max_guests);
   const isHost = userId === st.host_id;
   const isFav = favs.data?.includes(id) ?? false;
   const q = quote.data;
@@ -86,21 +95,22 @@ export default function StayPage() {
       <Calendar days={days} value={range} onChange={setRange} showPrices firstMonth={from}
         onMonthChange={(m) => setFrom(m)} />
       <Status loading={cal.loading && !cal.data} error={cal.error} />
-      <Row gap={8} wrap>
+      <Row gap={8} wrap {...aria({ role: 'group', 'aria-label': 'Your dates', 'aria-live': 'polite' })}>
         <Pill label={range.checkIn ? `Check-in ${fmtDayYear(range.checkIn)}` : 'Pick check-in'} tone={range.checkIn ? 'primary' : 'neutral'} />
         <Pill label={range.checkOut ? `Check-out ${fmtDayYear(range.checkOut)}` : 'Pick check-out'} tone={range.checkOut ? 'primary' : 'neutral'} />
         {range.checkIn ? <Button small kind="ghost" title="Clear" onPress={() => setRange({ checkIn: null, checkOut: null })} /> : null}
       </Row>
       <Stepper label="Guests" value={guests} min={1} max={st.max_guests} onChange={setGuests} />
 
+      <View {...aria({ 'aria-live': 'polite' })}>
       {q ? (
         <View style={{ gap: 6 }}>
           {q.monthly_rate_applied ? (
-            <Row justify="space-between"><T v="small">Monthly rate × {q.nights} nights</T><T v="small">{php(q.subtotal)}</T></Row>
+            <Row justify="space-between"><T v="small">Monthly rate × {plural(q.nights, 'night')}</T><T v="small">{php(q.subtotal)}</T></Row>
           ) : (
             groupNights(q.per_night).map((g) => (
               <Row key={g.key} justify="space-between">
-                <T v="small">{php(g.price)} × {g.count} night{g.count > 1 ? 's' : ''}{g.label ? ` (${g.label})` : ''}</T>
+                <T v="small">{php(g.price)} × {plural(g.count, 'night')}{g.label ? ` (${g.label})` : ''}</T>
                 <T v="small">{php(g.price * g.count)}</T>
               </Row>
             ))
@@ -112,9 +122,14 @@ export default function StayPage() {
           {!q.meets_min_nights ? <Notice tone="warn">This stay needs at least {q.min_nights} nights.</Notice> : null}
           {!q.available ? <Notice tone="error">Some of these nights are taken.</Notice> : null}
         </View>
+      ) : quote.error ? (
+        <Status error={quote.error} onRetry={quote.reload} />
+      ) : ready ? (
+        <T v="small" color={C.muted}>Working out the price…</T>
       ) : (
         <T v="small" color={C.muted}>Pick dates to see the price for each night.{st.min_nights > 1 ? ` Minimum ${st.min_nights} nights.` : ''}</T>
       )}
+      </View>
 
       {ready && !isHost ? (
         <Field label="Message to the host (optional)" value={note} onChangeText={setNote} multiline maxLength={500}
@@ -143,7 +158,7 @@ export default function StayPage() {
       <Stack.Screen options={{ title: `${st.title} · Upa` }} />
       <Row justify="space-between" align="flex-start" wrap gap={12}>
         <View style={{ flex: 1, minWidth: 260, gap: 4 }}>
-          <T v="h1">{st.title}</T>
+          <T v="h1" level={1}>{st.title}</T>
           <Row gap={10} wrap>
             <Stars value={st.rating_avg} count={st.rating_count} />
             <T v="small" color={C.muted}>{st.area ? `${st.area}, ` : ''}{st.city.name}</T>
@@ -152,31 +167,35 @@ export default function StayPage() {
         </View>
         {userId && !isHost ? (
           <Button small kind="secondary" icon={isFav ? 'heart' : 'heart-outline'} title={isFav ? 'Saved' : 'Save'}
-            onPress={async () => { await setFavorite(userId, id, !isFav); favs.reload(); }} />
+            onPress={async () => {
+              setSaveError(null);
+              try { await setFavorite(userId, id, !isFav); favs.reload(); } catch (e) { setSaveError((e as Error).message); }
+            }} />
         ) : null}
       </Row>
+      {saveError ? <View style={{ marginTop: 12 }}><Notice tone="error">{saveError}</Notice></View> : null}
 
       <View style={{ marginTop: 16 }}>
         {st.photos.length > 1 ? (
-          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator contentContainerStyle={{ gap: 8 }}>
-            {st.photos.map((ph) => <StayArt key={ph} seed={st.art_seed} kind={st.kind} photo={ph} style={{ width: wide ? 560 : 320 }} />)}
+          <ScrollView {...aria({ role: 'region', 'aria-label': 'Photos', tabIndex: 0 })} horizontal pagingEnabled showsHorizontalScrollIndicator contentContainerStyle={{ gap: 8 }}>
+            {st.photos.map((ph, i) => <StayArt key={ph} label={`Photo ${i + 1} of ${st.photos.length}: ${st.title}`} seed={st.art_seed} kind={st.kind} photo={ph} style={{ width: wide ? 560 : 320 }} />)}
           </ScrollView>
         ) : (
-          <StayArt seed={st.art_seed} kind={st.kind} photo={st.photos[0]} style={{ maxHeight: 420, width: '100%', aspectRatio: wide ? 21 / 9 : 4 / 3 }} />
+          <StayArt seed={st.art_seed} kind={st.kind} photo={st.photos[0]} label={`Photo of ${st.title}`} style={{ maxHeight: 420, width: '100%', aspectRatio: wide ? 21 / 9 : 4 / 3 }} />
         )}
       </View>
 
       <View style={{ flexDirection: desktop ? 'row' : 'column', gap: 32, marginTop: 24, alignItems: 'flex-start' }}>
         <View style={{ flex: desktop ? 1.4 : undefined, width: desktop ? undefined : '100%', gap: 4 }}>
-          <T v="h2">{KIND_LABEL[st.kind]} hosted by {st.host.display_name}</T>
+          <T v="h2" level={2}>{KIND_LABEL[st.kind]} hosted by {st.host.display_name}</T>
           <T color={C.muted}>
-            {st.max_guests} guests · {BEDS_LABEL(st.bedrooms)} · {st.bathrooms} bath{st.bathrooms > 1 ? 's' : ''}
+            {plural(st.max_guests, 'guest')} · {BEDS_LABEL(st.bedrooms)} · {plural(st.bathrooms, 'bath')}
             {st.floor_sqm ? ` · ${Math.round(Number(st.floor_sqm))} m²` : ''}
           </T>
           <Row gap={8} wrap style={{ marginTop: 10 }}>
             {st.instant_book ? <Pill icon="flash" tone="warn" label="Instant book" /> : null}
             {st.min_nights > 1 ? <Pill icon="moon-outline" label={`${st.min_nights}-night minimum`} /> : null}
-            <Pill icon="person-outline" label={`Hosting since ${fmtMonth(st.host.created_at)}`} />
+            <Pill icon="person-outline" label={`Hosting since ${fmtMonth(manilaDay(st.host.created_at))}`} />
           </Row>
           <Divider />
           <T>{st.description}</T>
@@ -196,7 +215,7 @@ export default function StayPage() {
             <Row gap={10} wrap>
               {st.amenities.map((a) => (
                 <Row key={a} gap={8} style={{ minWidth: 180, flexBasis: '45%' }}>
-                  <Ionicons name={amenityIcon(a)} size={18} color={C.text} />
+                  <Icon name={amenityIcon(a)} size={18} color={C.text} />
                   <T>{amenityLabel(a)}</T>
                 </Row>
               ))}
@@ -205,8 +224,16 @@ export default function StayPage() {
 
           {!desktop ? <View style={{ marginTop: 28 }}>{bookingBox}</View> : null}
 
-          <Section title="Where you'll be" sub={`${st.area ? `${st.area}, ` : ''}${st.city.name}. The exact spot is shared after booking.`}>
-            <StayMap pinAt={{ lat: st.lat, lng: st.lng }} zoom={14} height={320} />
+          <Section title="Where you'll be" sub={`${st.area ? `${st.area}, ` : ''}${st.city.name}. ${
+            isHost && spot.data ? 'This is the exact spot. Guests see it once their booking is confirmed; until then, only an approximate area.'
+              : spot.data ? 'This is the exact spot, shown because you have a booking here.'
+                : 'The place is somewhere in this circle, not in the middle of it. You see the exact spot once a booking is confirmed.'}`}>
+            {spot.error ? <Status error={spot.error} onRetry={spot.reload} /> : null}
+            {spot.data ? (
+              <StayMap label="Map with the exact spot" pinAt={spot.data} height={320} />
+            ) : (
+              <StayMap label="Map of the approximate area" area={{ lat: st.lat, lng: st.lng, metres: AREA_RADIUS_M }} height={320} />
+            )}
           </Section>
 
           <Section title={st.rating_count ? `${Number(st.rating_avg).toFixed(2)} · ${st.rating_count} review${st.rating_count > 1 ? 's' : ''}` : 'Reviews'}>
@@ -216,8 +243,8 @@ export default function StayPage() {
                 <View key={r.id} style={{ gap: 4 }}>
                   <Row gap={8}>
                     <T v="label">{r.author.display_name}</T>
-                    <Row gap={2}>{Array.from({ length: 5 }, (_, i) => <Ionicons key={i} name={i < r.rating ? 'star' : 'star-outline'} size={12} color={C.gold} />)}</Row>
-                    <T v="small" color={C.muted}>{fmtMonth(r.created_at)}</T>
+                    <Row gap={2} {...aria({ role: 'img', 'aria-label': `${r.rating} out of 5 stars` })}>{Array.from({ length: 5 }, (_, i) => <Icon key={i} name={i < r.rating ? 'star' : 'star-outline'} size={12} color={C.gold} />)}</Row>
+                    <T v="small" color={C.muted}>{fmtMonth(manilaDay(r.created_at))}</T>
                   </Row>
                   {r.body ? <T>{r.body}</T> : null}
                 </View>
@@ -232,15 +259,4 @@ export default function StayPage() {
       ) : null}
     </Page>
   );
-}
-
-/** Consecutive nights at the same price and label, for the price breakdown. */
-function groupNights(nights: { night: string; price: number; label: string }[]) {
-  const out: { key: string; price: number; label: string; count: number }[] = [];
-  for (const n of nights) {
-    const last = out[out.length - 1];
-    if (last && last.price === Number(n.price) && last.label === n.label) last.count++;
-    else out.push({ key: n.night, price: Number(n.price), label: n.label, count: 1 });
-  }
-  return out;
 }

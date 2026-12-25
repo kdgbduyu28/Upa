@@ -24,6 +24,31 @@ jobs:
       - run: npx expo lint
       - run: npm test
 
+  # The web app in a real browser, against made-up data on this machine. Needs no secrets.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:build
+      - run: npm run test:e2e
+      - name: Keep the report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Builds the site the way a deploy does, with saved test data, and audits one city page.
   pages:
     runs-on: ubuntu-latest

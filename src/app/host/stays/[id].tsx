@@ -7,13 +7,14 @@ import { Pressable, View } from 'react-native';
 import { Calendar, type Range } from '../../../components/Calendar';
 import { StayArt } from '../../../components/StayArt';
 import { StayMap } from '../../../components/StayMap';
-import { Button, Card, Chip, Field, Notice, Page, Pill, Row, Section, Segmented, Status, Stepper, T } from '../../../components/ui';
+import { Button, Card, Chip, Choices, Field, Notice, Page, Pill, Row, Section, Segmented, Status, Stepper, T } from '../../../components/ui';
 import {
-  addRate, blockDates, cities, deleteRate, deleteStay, getStay, myBookings, parseRange, saveStay, setBookingStatus,
+  addRate, blockDates, cities, deleteRate, deleteStay, getStay, myBookings, saveStay, setBookingStatus,
   stayCalendar, stayRates, uploadPhoto, type CalendarDay, type StayDraft, type StayKind,
 } from '../../../lib/api';
 import { AMENITIES } from '../../../lib/amenities';
 import { useAuth } from '../../../lib/auth';
+import { parseRange } from '../../../lib/booking';
 import { addDays, fmtRange, KIND_LABEL, php, today } from '../../../lib/format';
 import { useAsync, useLayout } from '../../../lib/hooks';
 import { C } from '../../../theme';
@@ -26,9 +27,20 @@ const EMPTY: StayDraft = {
 };
 
 const num = (s: string) => {
-  const n = Number(s.replace(/[^\d.]/g, ''));
-  return Number.isFinite(n) && s.trim() !== '' ? n : null;
+  const digits = s.replace(/[^\d.]/g, '');
+  const n = Number(digits);
+  return digits !== '' && Number.isFinite(n) ? n : null;
 };
+
+/** A number that may have decimals. Keeps the text as typed, so "35." can become "35.5". */
+function DecimalField({ label, value, onChange }: { label: string; value: number | null; onChange: (v: number | null) => void }) {
+  const [text, setText] = useState('');
+  return (
+    <Field label={label} keyboardType="numeric" inputMode="decimal"
+      value={num(text) === value ? text : value == null ? '' : String(value)}
+      onChangeText={(t) => { setText(t); onChange(num(t)); }} />
+  );
+}
 
 export default function StayEditor() {
   const { wide } = useLayout();
@@ -110,7 +122,7 @@ export default function StayEditor() {
       <Stack.Screen options={{ title: `${isNew ? 'New place' : d.title || 'Edit'} · Hosting · Upa` }} />
       <Row justify="space-between" wrap gap={12}>
         <View style={{ gap: 4 }}>
-          <T v="h1">{isNew ? 'List a new place' : 'Edit your place'}</T>
+          <T v="h1" level={1}>{isNew ? 'List a new place' : 'Edit your place'}</T>
           {!isNew ? <Row gap={6}>{d.published ? <Pill tone="good" label="Listed" /> : <Pill tone="warn" label="Draft" />}</Row> : null}
         </View>
         {!isNew ? <Button small kind="secondary" icon="eye-outline" title="View as a guest" onPress={() => router.push(`/stays/${id}`)} /> : null}
@@ -122,33 +134,30 @@ export default function StayEditor() {
           <Field label="Title" value={d.title} onChangeText={(v) => up({ title: v })} maxLength={90} placeholder="Bright 1BR condo near Ayala" />
           <Field label="Description" value={d.description} onChangeText={(v) => up({ description: v })} multiline maxLength={3000}
             placeholder="What makes it nice, who it's good for, how check-in works." />
-          <View style={{ gap: 6 }}>
-            <T v="label">Type of place</T>
+          <Choices label="Type of place">
             <Row gap={6} wrap>
               {(Object.keys(KIND_LABEL) as StayKind[]).map((k) => <Chip key={k} label={KIND_LABEL[k]} on={d.kind === k} onPress={() => up({ kind: k })} />)}
             </Row>
-          </View>
+          </Choices>
           <Stepper label="Bedrooms" value={d.bedrooms} min={0} max={20} onChange={(v) => up({ bedrooms: v })} format={(v) => (v === 0 ? 'Studio' : String(v))} />
           <Stepper label="Bathrooms" value={d.bathrooms} min={0} max={20} onChange={(v) => up({ bathrooms: v })} />
           <Stepper label="Guests" value={d.max_guests} min={1} max={30} onChange={(v) => up({ max_guests: v })} />
-          <Field label="Floor area (m², optional)" value={d.floor_sqm ? String(d.floor_sqm) : ''} keyboardType="numeric"
-            onChangeText={(v) => up({ floor_sqm: num(v) })} />
+          <DecimalField label="Floor area (m², optional)" value={d.floor_sqm == null ? null : Number(d.floor_sqm)} onChange={(v) => up({ floor_sqm: v })} />
         </Card>
       </Section>
 
-      <Section title="Where it is" sub="Tap the map to move the pin. Guests see the area, not the exact spot, until they book.">
+      <Section title="Where it is" sub="Tap the map to move the pin, or move the map with the arrow keys and press Enter. Guests see the area, not the exact spot, until they book.">
         <Card style={{ gap: 14 }}>
-          <View style={{ gap: 6 }}>
-            <T v="label">City</T>
+          <Choices label="City">
             <Row gap={6} wrap>
               {(cityList.data ?? []).map((c) => (
                 <Chip key={c.slug} label={c.name} on={d.city_slug === c.slug}
                   onPress={() => up({ city_slug: c.slug, ...(d.city_slug !== c.slug ? { lat: c.lat, lng: c.lng } : {}) })} />
               ))}
             </Row>
-          </View>
+          </Choices>
           <Field label="Neighbourhood" value={d.area} onChangeText={(v) => up({ area: v })} maxLength={80} placeholder="Salcedo Village" />
-          <StayMap pinAt={{ lat: d.lat, lng: d.lng }} onPick={(lat, lng) => up({ lat, lng })} height={320} zoom={14} />
+          <StayMap label="Map with the pin of your place" pinAt={{ lat: d.lat, lng: d.lng }} onPick={(lat, lng) => up({ lat, lng })} height={320} zoom={14} />
         </Card>
       </Section>
 
@@ -163,11 +172,10 @@ export default function StayEditor() {
               onChangeText={(v) => up({ cleaning_fee_php: num(v) ?? 0 })} />
           </Row>
           <Stepper label="Minimum nights" value={d.min_nights} min={1} max={90} onChange={(v) => up({ min_nights: v })} />
-          <View style={{ gap: 6 }}>
-            <T v="label">Booking</T>
+          <Choices label="Booking">
             <Segmented value={d.instant_book ? 'instant' : 'request'} onChange={(v) => up({ instant_book: v === 'instant' })}
               options={[{ value: 'request', label: 'I approve each request' }, { value: 'instant', label: 'Instant book' }]} />
-          </View>
+          </Choices>
         </Card>
       </Section>
 
@@ -185,8 +193,8 @@ export default function StayEditor() {
       <Section title="Photos" sub="Without photos, guests see generated art for your type of place.">
         <Card style={{ gap: 12 }}>
           <Row gap={10} wrap>
-            {d.photos.map((p) => (
-              <Pressable key={p} onPress={() => up({ photos: d.photos.filter((x) => x !== p) })} accessibilityLabel="Remove photo">
+            {d.photos.map((p, i) => (
+              <Pressable key={p} onPress={() => up({ photos: d.photos.filter((x) => x !== p) })} accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`}>
                 <StayArt seed={d.art_seed} kind={d.kind} photo={p} style={{ width: wide ? 180 : 140 }} rounded={10} />
                 <T v="small" color={C.dangerText} style={{ textAlign: 'center' }}>Remove</T>
               </Pressable>
@@ -213,8 +221,12 @@ export default function StayEditor() {
           {!isNew ? (
             <Button kind="danger" icon="trash-outline" title="Delete" onPress={async () => {
               if (!id) return;
-              await deleteStay(id);
-              router.replace('/host');
+              try {
+                await deleteStay(id);
+                router.replace('/host');
+              } catch (e) {
+                setMsg({ tone: 'error', text: (e as Error).message });
+              }
             }} />
           ) : null}
         </Row>
@@ -273,7 +285,7 @@ function Availability({ stayId, nightly }: { stayId: number; nightly: number }) 
           return (
             <Row key={b.id} justify="space-between">
               <T v="small">{fmtRange(a, z)}{b.note ? ` · ${b.note}` : ''}</T>
-              <Button small kind="ghost" title="Unblock" onPress={() => act(() => setBookingStatus(b.id, 'cancelled'))} />
+              <Button small kind="ghost" title="Unblock" label={`Unblock ${fmtRange(a, z)}`} onPress={() => act(() => setBookingStatus(b.id, 'cancelled'))} />
             </Row>
           );
         })}
@@ -285,7 +297,7 @@ function Availability({ stayId, nightly }: { stayId: number; nightly: number }) 
           return (
             <Row key={r.id} justify="space-between">
               <T v="small">{fmtRange(a, z)} · {php(r.nightly_php)}/night{r.label ? ` · ${r.label}` : ''}</T>
-              <Button small kind="ghost" title="Remove" onPress={() => act(() => deleteRate(r.id))} />
+              <Button small kind="ghost" title="Remove" label={`Remove the price for ${fmtRange(a, z)}`} onPress={() => act(() => deleteRate(r.id))} />
             </Row>
           );
         })}

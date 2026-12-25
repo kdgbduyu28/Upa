@@ -48,7 +48,7 @@ export default function SignIn() {
   return (
     <Page max={480}>
       <Stack.Screen options={{ title: 'Sign in · Upa' }} />
-      <T v="h1">{mode === 'in' ? 'Welcome back' : 'Create an account'}</T>
+      <T v="h1" level={1}>{mode === 'in' ? 'Welcome back' : 'Create an account'}</T>
       <T color={C.muted} style={{ marginTop: 4 }}>Book stays, keep favourites, or host your own place.</T>
 
       {!supabase ? <View style={{ marginTop: 16 }}><Notice tone="warn" title="Not connected yet">This build has no database configured.</Notice></View> : null}
@@ -65,7 +65,7 @@ export default function SignIn() {
       </Card>
 
       <Card style={{ gap: 14, marginTop: 16 }}>
-        <Segmented value={mode} onChange={(m) => { setMode(m); setError(null); }} options={[{ value: 'in', label: 'Sign in' }, { value: 'up', label: 'Sign up' }]} />
+        <Segmented label="Sign in or sign up" value={mode} onChange={(m) => { setMode(m); setError(null); }} options={[{ value: 'in', label: 'Sign in' }, { value: 'up', label: 'Sign up' }]} />
         {sent ? (
           <Notice tone="good" title="Check your email">We sent a confirmation link to {email}. Open it, then sign in.</Notice>
         ) : (

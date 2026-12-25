@@ -7,7 +7,7 @@ const shared = {
   primary: '#A63F24',
   // Deep teal for market data and charts.
   teal: '#11706B',
-  gold: '#C98A12',
+  gold: '#BF8210',
   danger: '#C62828',
   onColor: '#FFFFFF',
 };

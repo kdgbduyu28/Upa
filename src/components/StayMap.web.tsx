@@ -4,8 +4,9 @@ import L from 'leaflet';
 import { useEffect, useMemo, useRef } from 'react';
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { View } from 'react-native';
-import { phpShort } from '../lib/format';
+import { php, phpShort } from '../lib/format';
 import { C } from '../theme';
+import { aria } from './ui';
 import type { StayMapProps } from './StayMap.types';
 
 export type { StayMapProps } from './StayMap.types';
@@ -47,11 +48,20 @@ function Bounds({ onBounds, fitTo }: { onBounds?: StayMapProps['onBounds']; fitT
 }
 
 function Clicks({ onPick }: { onPick?: (lat: number, lng: number) => void }) {
-  useMapEvents({ click: (e) => onPick?.(e.latlng.lat, e.latlng.lng) });
+  const map = useMapEvents({
+    click: (e) => onPick?.(e.latlng.lat, e.latlng.lng),
+    // Arrow keys already move the map; Enter then puts the pin in the middle of it.
+    keydown: ({ originalEvent: e }) => {
+      if (!onPick || e.key !== 'Enter' || e.target !== map.getContainer()) return;
+      e.preventDefault();
+      const { lat, lng } = map.getCenter();
+      onPick(lat, lng);
+    },
+  });
   return null;
 }
 
-export function StayMap({ stays = [], selectedId, onSelect, center, zoom = 13, onBounds, height = 420, pinAt, onPick, fit = true }: StayMapProps) {
+export function StayMap({ stays = [], selectedId, onSelect, center, zoom = 13, onBounds, height = 420, pinAt, onPick, fit = true, label = 'Map' }: StayMapProps) {
   // Refit only when the set of stays (or the pin) changes, not on hover.
   const points = fit && stays.length ? stays.map((s) => `${s.lat},${s.lng}`).join(';') : pinAt ? `${pinAt.lat},${pinAt.lng}` : '';
   const fitTo = useMemo<[number, number][] | undefined>(
@@ -60,7 +70,7 @@ export function StayMap({ stays = [], selectedId, onSelect, center, zoom = 13, o
   );
   const start: [number, number] = center ? [center.lat, center.lng] : pinAt ? [pinAt.lat, pinAt.lng] : [14.5547, 121.0244];
   return (
-    <View style={{ height, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: C.line }}>
+    <View {...aria({ role: 'region', 'aria-label': label })} style={{ height, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: C.line }}>
       <MapContainer center={start} zoom={zoom} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -74,10 +84,20 @@ export function StayMap({ stays = [], selectedId, onSelect, center, zoom = 13, o
             position={[s.lat, s.lng]}
             icon={pill(phpShort(s.nightly_php), s.id === selectedId)}
             zIndexOffset={s.id === selectedId ? 1000 : 0}
-            eventHandlers={{ click: () => onSelect?.(s.id) }}
+            eventHandlers={{
+              // The pill shows only a price, so name it here. Set as an attribute: titles are typed by hosts, never put them in the html.
+              add: (e) => (e.target as L.Marker).getElement()?.setAttribute('aria-label', [s.title, `${php(s.nightly_php)} a night`].filter(Boolean).join(', ')),
+              click: () => onSelect?.(s.id),
+              // Leaflet makes markers focusable buttons but doesn't act on Enter or Space.
+              keydown: ({ originalEvent: e }) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                onSelect?.(s.id);
+              },
+            }}
           />
         ))}
-        {pinAt ? <Marker position={[pinAt.lat, pinAt.lng]} icon={pin()} /> : null}
+        {pinAt ? <Marker position={[pinAt.lat, pinAt.lng]} icon={pin()} interactive={false} keyboard={false} /> : null}
       </MapContainer>
     </View>
   );

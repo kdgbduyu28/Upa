@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { StayKind } from '../lib/api';
+import { aria } from './ui';
 
 function prng(seed: number) {
   let a = seed | 0;
@@ -24,19 +25,20 @@ const SKIES = [
 const WALLS = ['#F4EDE4', '#E8DCCB', '#D7C2A8', '#C9D6D3', '#EBD3C8', '#FFFFFF'];
 const ACCENTS = ['#A63F24', '#11706B', '#C98A12', '#3E5C76', '#7A4E3A'];
 
-export function StayArt({ seed, kind, photo, style, rounded = 14 }: {
-  seed: number; kind: StayKind; photo?: string | null; style?: StyleProp<ViewStyle>; rounded?: number;
+/** `label` describes a photo. Without one it is decoration, hidden from screen readers. */
+export function StayArt({ seed, kind, photo, style, rounded = 14, label }: {
+  label?: string; seed: number; kind: StayKind; photo?: string | null; style?: StyleProp<ViewStyle>; rounded?: number;
 }) {
   const scene = useMemo(() => build(seed, kind), [seed, kind]);
   if (photo) {
     return (
-      <View style={[{ overflow: 'hidden', borderRadius: rounded, aspectRatio: 4 / 3 }, style]}>
-        <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} />
+      <View {...aria({ 'aria-hidden': !label })} style={[{ overflow: 'hidden', borderRadius: rounded, aspectRatio: 4 / 3 }, style]}>
+        <Image source={{ uri: photo }} alt={label ?? ''} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} />
       </View>
     );
   }
   return (
-    <View style={[{ overflow: 'hidden', borderRadius: rounded, aspectRatio: 4 / 3 }, style]}>
+    <View {...aria({ 'aria-hidden': true })} style={[{ overflow: 'hidden', borderRadius: rounded, aspectRatio: 4 / 3 }, style]}>
       <Svg width="100%" height="100%" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
         <Defs>
           <LinearGradient id={`sky${seed}`} x1="0" y1="0" x2="0" y2="1">

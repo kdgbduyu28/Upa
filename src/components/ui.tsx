@@ -1,27 +1,46 @@
 // Small shared building blocks. Styles read the active palette through `themed`.
 import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps, ReactNode } from 'react';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Platform, Pressable, ScrollView, Text as RNText, TextInput, View,
-  type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
+  ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View,
+  type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewProps, type ViewStyle,
 } from 'react-native';
 import { C, MAX_WIDTH, RADIUS, themed } from '../theme';
+import { linkTo } from '../lib/link';
 import { NotConnected } from '../lib/supabase';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
+
+/**
+ * Web accessibility props that React Native's types don't know, for spreading.
+ * react-native-web drops accessibilityState, accessibilityValue and
+ * accessibilityHint, so state has to be given as aria-* (aria-pressed and so on).
+ */
+export const aria = (props: Record<string, unknown>) => props as object;
+
+/** An icon beside words. Hidden from screen readers, which would read the font's private character. */
+export function Icon(props: ComponentProps<typeof Ionicons>) {
+  return <Ionicons {...props} {...aria({ 'aria-hidden': true })} />;
+}
 
 // --- text -------------------------------------------------------------------
 
 type Variant = 'display' | 'h1' | 'h2' | 'h3' | 'body' | 'small' | 'label' | 'mono';
 
-export function T({ v = 'body', color, style, children, numberOfLines, selectable }: {
-  v?: Variant; color?: string; style?: StyleProp<TextStyle>; children: ReactNode; numberOfLines?: number; selectable?: boolean;
+/** `level` makes it a heading (<h1>…<h3>); `v` is only how it looks. */
+export function T({ v = 'body', level, color, style, children, ...rest }: Omit<TextProps, 'style'> & {
+  v?: Variant; level?: 1 | 2 | 3; color?: string; style?: StyleProp<TextStyle>; children: ReactNode;
 }) {
   return (
-    <RNText style={[s[v], color ? { color } : null, style]} numberOfLines={numberOfLines} selectable={selectable}>
+    <RNText {...rest} {...(level ? aria({ role: 'heading', 'aria-level': level }) : null)} style={[s[v], color ? { color } : null, style]}>
       {children}
     </RNText>
   );
+}
+
+/** A heading for screen readers on a screen that shows none. */
+export function HiddenHeading({ children }: { children: ReactNode }) {
+  return <T level={1} style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{children}</T>;
 }
 
 // --- layout -----------------------------------------------------------------
@@ -30,7 +49,7 @@ export function T({ v = 'body', color, style, children, numberOfLines, selectabl
 export function Page({ children, max = MAX_WIDTH, scroll = true, pad = true }: {
   children: ReactNode; max?: number; scroll?: boolean; pad?: boolean;
 }) {
-  const inner = <View style={[s.pageInner, { maxWidth: max }, pad && s.pagePad]}>{children}</View>;
+  const inner = <View {...aria({ role: 'main' })} style={[s.pageInner, { maxWidth: max }, pad && s.pagePad]}>{children}</View>;
   if (!scroll) return <View style={s.page}>{inner}</View>;
   return (
     <ScrollView style={s.page} contentContainerStyle={s.pageContent} keyboardShouldPersistTaps="handled">
@@ -51,23 +70,23 @@ function Footer() {
   );
 }
 
-export function Row({ children, gap = 8, wrap, align = 'center', justify, style }: {
+export function Row({ children, gap = 8, wrap, align = 'center', justify, style, ...rest }: Omit<ViewProps, 'style'> & {
   children: ReactNode; gap?: number; wrap?: boolean; align?: ViewStyle['alignItems'];
   justify?: ViewStyle['justifyContent']; style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={[{ flexDirection: 'row', gap, alignItems: align, justifyContent: justify, flexWrap: wrap ? 'wrap' : 'nowrap' }, style]}>
+    <View {...rest} style={[{ flexDirection: 'row', gap, alignItems: align, justifyContent: justify, flexWrap: wrap ? 'wrap' : 'nowrap' }, style]}>
       {children}
     </View>
   );
 }
 
-export function Card({ children, style, onPress, pad = 16 }: {
-  children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; pad?: number;
+export function Card({ children, style, href, pad = 16 }: {
+  children: ReactNode; style?: StyleProp<ViewStyle>; href?: string; pad?: number;
 }) {
-  if (onPress) {
+  if (href) {
     return (
-      <Pressable onPress={onPress} style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+      <Pressable {...linkTo(href)} style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         s.card, { padding: pad }, hovered && s.cardHover, pressed && { opacity: 0.85 }, style,
       ]}>
         {children}
@@ -84,7 +103,7 @@ export function Section({ title, sub, right, children, style }: {
     <View style={[{ gap: 12, marginTop: 28 }, style]}>
       <Row justify="space-between" align="flex-end" wrap>
         <View style={{ flexShrink: 1, gap: 2 }}>
-          <T v="h2">{title}</T>
+          <T v="h2" level={2}>{title}</T>
           {sub ? <T v="small" color={C.muted}>{sub}</T> : null}
         </View>
         {right}
@@ -96,8 +115,20 @@ export function Section({ title, sub, right, children, style }: {
 
 // --- controls ---------------------------------------------------------------
 
-export function Button({ title, onPress, kind = 'primary', icon, loading, disabled, small, style }: {
-  title: string; onPress?: () => void; kind?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'teal';
+/** A labelled set of choices: the label names the group for screen readers. */
+export function Choices({ label, gap = 6, children }: { label: string; gap?: number; children: ReactNode }) {
+  const id = useId();
+  return (
+    <View {...aria({ role: 'group', 'aria-labelledby': id })} style={{ gap }}>
+      <T v="label" nativeID={id}>{label}</T>
+      {children}
+    </View>
+  );
+}
+
+/** `label` replaces the title for screen readers when the title alone is not enough. */
+export function Button({ title, label, onPress, kind = 'primary', icon, loading, disabled, small, style }: {
+  title: string; label?: string; onPress?: () => void; kind?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'teal';
   icon?: IconName; loading?: boolean; disabled?: boolean; small?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const bg = { primary: C.primary, teal: C.teal, secondary: C.surface, ghost: 'transparent', danger: C.dangerSoft }[kind];
@@ -107,43 +138,48 @@ export function Button({ title, onPress, kind = 'primary', icon, loading, disabl
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"
+      {...aria({ 'aria-busy': loading || undefined, 'aria-label': label })}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         s.button, small && s.buttonSmall, { backgroundColor: bg },
         kind === 'secondary' && { borderWidth: 1, borderColor: C.line },
         (disabled || loading) && { opacity: 0.5 }, hovered && { opacity: 0.9 }, pressed && { opacity: 0.75 }, style,
       ]}
     >
-      {loading ? <ActivityIndicator size="small" color={fg} /> : icon ? <Ionicons name={icon} size={small ? 15 : 17} color={fg} /> : null}
+      {loading ? <ActivityIndicator size="small" color={fg} {...aria({ 'aria-hidden': true })} /> : icon ? <Icon name={icon} size={small ? 15 : 17} color={fg} /> : null}
       <RNText style={[s.buttonText, small && { fontSize: 14 }, { color: fg }]}>{title}</RNText>
     </Pressable>
   );
 }
 
-export function Chip({ label, on, onPress, icon }: { label: string; on?: boolean; onPress?: () => void; icon?: IconName }) {
+/** A choice that is on or off or, with `opens`, a button that opens a dialog. */
+export function Chip({ label, on, onPress, icon, opens }: { label: string; on?: boolean; onPress?: () => void; icon?: IconName; opens?: boolean }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: !!on }}
+      {...aria(opens ? { 'aria-haspopup': 'dialog' } : { 'aria-pressed': !!on })}
       style={[s.chip, on && { backgroundColor: C.text, borderColor: C.text }]}
     >
-      {icon ? <Ionicons name={icon} size={14} color={on ? C.bg : C.text} /> : null}
+      {icon ? <Icon name={icon} size={14} color={on ? C.bg : C.text} /> : null}
       <RNText style={[s.chipText, on && { color: C.bg }]}>{label}</RNText>
     </Pressable>
   );
 }
 
-export function Segmented<T extends string | number>({ options, value, onChange }: {
-  options: { value: T; label: string }[]; value: T; onChange: (v: T) => void;
+/** `label` names the group when no visible label does (see Choices). */
+export function Segmented<T extends string | number>({ options, value, onChange, label }: {
+  options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label?: string;
 }) {
   return (
-    <View style={s.segmented}>
+    <View {...(label ? aria({ role: 'group', 'aria-label': label }) : null)} style={s.segmented}>
       {options.map((o) => (
         <Pressable
           key={String(o.value)}
           onPress={() => onChange(o.value)}
           accessibilityRole="button"
           accessibilityState={{ selected: o.value === value }}
+          {...aria({ 'aria-pressed': o.value === value })}
           style={[s.segment, o.value === value && s.segmentOn]}
         >
           <RNText style={[s.segmentText, o.value === value && { color: C.text, fontWeight: '700' }]}>{o.label}</RNText>
@@ -156,15 +192,19 @@ export function Segmented<T extends string | number>({ options, value, onChange 
 export function Field({ label, hint, error, style, ...input }: TextInputProps & {
   label: string; hint?: string; error?: string | null; style?: StyleProp<ViewStyle>;
 }) {
+  const id = useId();
+  const note = error || hint;
   return (
     <View style={[{ gap: 6 }, style]}>
       <T v="label">{label}</T>
       <TextInput
         placeholderTextColor={C.muted}
         {...input}
+        {...aria({ 'aria-label': label, 'aria-invalid': error ? true : undefined, 'aria-describedby': note ? id : undefined })}
         style={[s.input, input.multiline && { minHeight: 96, textAlignVertical: 'top' }, error ? { borderColor: C.danger } : null]}
       />
-      {error ? <T v="small" color={C.dangerText}>{error}</T> : hint ? <T v="small" color={C.muted}>{hint}</T> : null}
+      {error ? <T v="small" nativeID={id} {...aria({ role: 'alert' })} color={C.dangerText}>{error}</T>
+        : hint ? <T v="small" nativeID={id} color={C.muted}>{hint}</T> : null}
     </View>
   );
 }
@@ -173,15 +213,15 @@ export function Stepper({ label, value, onChange, min = 0, max = 99, format }: {
   label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; format?: (v: number) => string;
 }) {
   return (
-    <Row justify="space-between" style={{ paddingVertical: 6 }}>
+    <Row justify="space-between" style={{ paddingVertical: 6 }} {...aria({ role: 'group', 'aria-label': label })}>
       <T>{label}</T>
       <Row gap={12}>
-        <Pressable accessibilityLabel={`Fewer ${label}`} onPress={() => onChange(Math.max(min, value - 1))} disabled={value <= min} style={[s.step, value <= min && { opacity: 0.35 }]}>
-          <Ionicons name="remove" size={16} color={C.text} />
+        <Pressable accessibilityRole="button" accessibilityLabel={`Fewer ${label}`} onPress={() => onChange(Math.max(min, value - 1))} disabled={value <= min} style={[s.step, value <= min && { opacity: 0.35 }]}>
+          <Icon name="remove" size={16} color={C.text} />
         </Pressable>
-        <T style={{ minWidth: 44, textAlign: 'center', fontWeight: '600' }}>{format ? format(value) : value}</T>
-        <Pressable accessibilityLabel={`More ${label}`} onPress={() => onChange(Math.min(max, value + 1))} disabled={value >= max} style={[s.step, value >= max && { opacity: 0.35 }]}>
-          <Ionicons name="add" size={16} color={C.text} />
+        <T {...aria({ 'aria-live': 'polite' })} style={{ minWidth: 44, textAlign: 'center', fontWeight: '600' }}>{format ? format(value) : value}</T>
+        <Pressable accessibilityRole="button" accessibilityLabel={`More ${label}`} onPress={() => onChange(Math.min(max, value + 1))} disabled={value >= max} style={[s.step, value >= max && { opacity: 0.35 }]}>
+          <Icon name="add" size={16} color={C.text} />
         </Pressable>
       </Row>
     </Row>
@@ -210,13 +250,14 @@ export function Pill({ label, tone = 'neutral', icon }: { label: string; tone?: 
   }[tone];
   return (
     <View style={[s.pill, { backgroundColor: bg }]}>
-      {icon ? <Ionicons name={icon} size={12} color={fg} /> : null}
+      {icon ? <Icon name={icon} size={12} color={fg} /> : null}
       <RNText style={[s.pillText, { color: fg }]}>{label}</RNText>
     </View>
   );
 }
 
 export function Notice({ tone = 'info', title, children, action }: {
+  /** Errors are announced at once, warnings and good news when the reader pauses. */
   tone?: 'info' | 'warn' | 'error' | 'good'; title?: string; children?: ReactNode; action?: ReactNode;
 }) {
   const [bg, fg, icon] = {
@@ -226,8 +267,8 @@ export function Notice({ tone = 'info', title, children, action }: {
     good: [C.goodSoft, C.goodText, 'checkmark-circle-outline'],
   }[tone] as [string, string, IconName];
   return (
-    <View style={[s.notice, { backgroundColor: bg }]}>
-      <Ionicons name={icon} size={20} color={fg} style={{ marginTop: 1 }} />
+    <View {...aria({ role: tone === 'error' ? 'alert' : tone === 'info' ? undefined : 'status' })} style={[s.notice, { backgroundColor: bg }]}>
+      <Icon name={icon} size={20} color={fg} style={{ marginTop: 1 }} />
       <View style={{ flex: 1, gap: 2 }}>
         {title ? <T v="label" color={fg}>{title}</T> : null}
         {children ? <T v="small" color={fg}>{children}</T> : null}
@@ -253,14 +294,14 @@ export function Status({ loading, error, empty, emptyText, onRetry }: {
   }
   if (loading) {
     return (
-      <View style={{ padding: 24, alignItems: 'center' }}>
-        <ActivityIndicator color={C.primary} />
+      <View {...aria({ role: 'status', 'aria-label': 'Loading' })} style={{ padding: 24, alignItems: 'center' }}>
+        <ActivityIndicator color={C.primary} {...aria({ 'aria-hidden': true })} />
       </View>
     );
   }
   if (empty) {
     return (
-      <View style={s.empty}>
+      <View {...aria({ role: 'status' })} style={s.empty}>
         <T color={C.muted} style={{ textAlign: 'center' }}>{emptyText ?? 'Nothing here yet.'}</T>
       </View>
     );
@@ -275,11 +316,30 @@ export function Divider() {
 export function Stars({ value, count, size = 14 }: { value: number | null; count?: number; size?: number }) {
   if (value == null || !count) return <T v="small" color={C.muted}>New</T>;
   return (
-    <Row gap={4}>
-      <Ionicons name="star" size={size} color={C.gold} />
+    <Row gap={4} {...aria({ role: 'img', 'aria-label': `Rated ${Number(value).toFixed(2)} out of 5, ${count} review${count === 1 ? '' : 's'}` })}>
+      <Icon name="star" size={size} color={C.gold} />
       <T v="small" style={{ fontWeight: '600' }}>{Number(value).toFixed(2)}</T>
       {count != null ? <T v="small" color={C.muted}>({count})</T> : null}
     </Row>
+  );
+}
+
+/**
+ * A dialog over the page. The Modal keeps focus inside, gives it back on
+ * closing and closes on Escape; this adds the name. The backdrop sits behind the content,
+ * not around it, so it is not one big button with the controls inside.
+ */
+export function Dialog({ label, visible, onClose, slide, style, children }: {
+  label: string; visible: boolean; onClose: () => void; slide?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType={slide ? 'slide' : 'fade'} onRequestClose={onClose} {...aria({ 'aria-label': label })}>
+      <View style={[{ flex: 1, backgroundColor: C.overlay }, style]}>
+        {/* tabIndex null: no tab stop at all, so focus starts on the content. */}
+        <Pressable onPress={onClose} style={StyleSheet.absoluteFill} {...aria({ 'aria-hidden': true, tabIndex: null })} />
+        {children}
+      </View>
+    </Modal>
   );
 }
 

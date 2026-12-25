@@ -33,8 +33,10 @@ export default function Account() {
       await updateProfile(profile.id, patch);
       await refreshProfile();
       setMsg({ tone: 'good', text: done });
+      return true;
     } catch (e) {
       setMsg({ tone: 'error', text: (e as Error).message });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -43,7 +45,7 @@ export default function Account() {
   return (
     <Page max={560}>
       <Stack.Screen options={{ title: 'Account · Upa' }} />
-      <T v="h1">Account</T>
+      <T v="h1" level={1}>Account</T>
       <T color={C.muted}>{session.user.email}</T>
 
       <Card style={{ gap: 14, marginTop: 20 }}>
@@ -54,14 +56,14 @@ export default function Account() {
       </Card>
 
       <Card style={{ gap: 10, marginTop: 16 }}>
-        <T v="h3">Hosting</T>
+        <T v="h3" level={2}>Hosting</T>
         {profile.is_host ? (
           <Button kind="teal" icon="home-outline" title="Go to your hosting dashboard" onPress={() => router.push('/host')} />
         ) : (
           <>
             <T v="small" color={C.muted}>List a room, condo or house and take bookings. You can switch this off any time.</T>
             <Button kind="teal" icon="add" title="Become a host" loading={busy}
-              onPress={async () => { await save({ is_host: true }, 'You can host now.'); router.push('/host'); }} />
+              onPress={async () => { if (await save({ is_host: true }, 'You can host now.')) router.push('/host'); }} />
           </>
         )}
       </Card>

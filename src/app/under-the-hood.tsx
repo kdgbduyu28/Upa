@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
-import { Button, Card, Notice, Page, Pill, Row, T } from '../components/ui';
+import { aria, Button, Card, Icon, Notice, Page, Pill, Row, T } from '../components/ui';
 import { marketCompare, rentCheck, searchStays } from '../lib/api';
 import { distance, php } from '../lib/format';
 import { useLayout } from '../lib/hooks';
@@ -157,7 +157,7 @@ left join stay_rates r
   },
   {
     id: 'jobs', icon: 'time-outline', title: 'Jobs inside the database', tags: ['pg_cron'],
-    body: 'Nightly, confirmed stays whose check-out has passed become completed (which unlocks reviews). Monthly, new history partitions are created. The market stats refresh after every scrape and again as a nightly safety net.',
+    body: 'Nightly, confirmed stays whose check-out has passed become completed (which unlocks reviews), and requests the host never answered are cancelled, freeing their nights. Monthly, new history partitions are created. The market stats refresh after every scrape and again as a nightly safety net.',
     sql: `select cron.schedule('upa-complete-bookings', '5 16 * * *',
   $$ update bookings set status = 'completed'
      where status = 'confirmed'
@@ -170,7 +170,7 @@ export default function UnderTheHood() {
   return (
     <Page max={1000}>
       <Stack.Screen options={{ title: 'Under the hood · Upa' }} />
-      <T v="h1">Under the hood</T>
+      <T v="h1" level={1}>Under the hood</T>
       <T color={C.muted} style={{ marginTop: 4, maxWidth: 720 }}>
         Upa is a PostgreSQL showcase. The rules that matter (who sees what, what can be booked, what the market looks like) live
         in the database, not in this app. Here is the SQL behind each feature. Some cards can run their query live.
@@ -214,8 +214,8 @@ function FeatureCard({ f, wide }: { f: Feature; wide: boolean }) {
       <View nativeID={f.id} style={{ flexDirection: wide ? 'row' : 'column', gap: 16 }}>
         <View style={{ flex: 1, gap: 8 }}>
           <Row gap={10}>
-            <Ionicons name={f.icon} size={22} color={C.primary} />
-            <T v="h2" style={{ flexShrink: 1 }}>{f.title}</T>
+            <Icon name={f.icon} size={22} color={C.primary} />
+            <T v="h2" level={2} style={{ flexShrink: 1 }}>{f.title}</T>
           </Row>
           <Row gap={6} wrap>{f.tags.map((t) => <Pill key={t} label={t} />)}</Row>
           <T color={C.muted}>{f.body}</T>
@@ -224,14 +224,14 @@ function FeatureCard({ f, wide }: { f: Feature; wide: boolean }) {
             {f.tryIt ? <Button small kind="ghost" icon="arrow-forward" title={f.tryIt.label} onPress={() => router.push(f.tryIt!.href as never)} /> : null}
           </Row>
           {out ? (
-            <View style={{ gap: 2, backgroundColor: C.surface, borderRadius: RADIUS.md, padding: 10 }}>
+            <View {...aria({ role: 'status' })} style={{ gap: 2, backgroundColor: C.surface, borderRadius: RADIUS.md, padding: 10 }}>
               {out.map((line, i) => <T key={i} v="small">{line}</T>)}
               {ms != null ? <T v="small" color={C.muted}>Round trip {ms} ms</T> : null}
             </View>
           ) : null}
           {err ? <Notice tone="error">{err}</Notice> : null}
         </View>
-        <ScrollView horizontal style={{ flex: wide ? 1.2 : undefined, backgroundColor: C.code, borderRadius: RADIUS.md }}
+        <ScrollView {...aria({ role: 'region', 'aria-label': `SQL: ${f.title}`, tabIndex: 0 })} horizontal style={{ flex: wide ? 1.2 : undefined, backgroundColor: C.code, borderRadius: RADIUS.md }}
           contentContainerStyle={{ padding: 14 }}>
           <T v="mono" selectable>{f.sql}</T>
         </ScrollView>

@@ -87,13 +87,6 @@ export type Rate = { id: number; stay_id: number; during: string; nightly_php: n
 
 // ---------------------------------------------------------------------------
 
-/** Postgres "[2026-12-01,2026-12-04)" → ["2026-12-01", "2026-12-04"] (inclusive start, exclusive end). */
-export function parseRange(r: string): [string, string] {
-  const m = r.match(/^[[(]([^,]*),([^)\]]*)[)\]]$/);
-  if (!m) return [r, r];
-  return [m[1], m[2]];
-}
-
 async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await db().rpc(fn, args);
   if (error) throw new ApiError(error.message, error.hint ?? null, error.code ?? null);

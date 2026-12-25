@@ -274,7 +274,7 @@ describe('search', () => {
     const r = await asUser<{ id: number; distance_m: number }>(db, null,
       `select id, distance_m from search_stays(p_lat => 14.5547, p_lng => 121.0244, p_radius_km => 5, p_sort => 'distance')`);
     expect(r.map((x) => Number(x.id))).toEqual([near, mid]);
-    expect(r[0].distance_m).toBeLessThan(200);
+    expect(r[0].distance_m).toBeLessThan(600); // 75 m, plus up to 450 because places are approximate
   });
 
   it('only returns stays free on the chosen dates', async () => {
@@ -291,6 +291,132 @@ describe('search', () => {
     await addStay(db, HOST, { amenities: ['wifi'] });
     const r = await asUser<{ id: number }>(db, null, `select id from search_stays(p_amenities => '["pool"]')`);
     expect(r.map((x) => Number(x.id))).toEqual([pool]);
+  });
+});
+
+describe('where a stay is', () => {
+  const REAL = { lat: 14.5547, lng: 121.0244 }; // where addStay puts it
+  type At = { lat: number; lng: number };
+  const LAT_LNG = 'st_y(location::geometry) as lat, st_x(location::geometry) as lng';
+  const shown = async (user: string | null, stay: number) =>
+    (await asUser<At>(db, user, `select ${LAT_LNG} from stays where id = $1`, [stay]))[0];
+  const spot = async (user: string | null, stay: number): Promise<At | undefined> =>
+    (await asUser<At>(db, user, `select ${LAT_LNG} from stay_spots where stay_id = $1`, [stay]))[0];
+  const metres = async (a: At, b: At) =>
+    (await db.query<{ d: number }>(
+      `select st_distance(st_setsrid(st_makepoint($1, $2), 4326)::geography, st_setsrid(st_makepoint($3, $4), 4326)::geography) as d`,
+      [a.lng, a.lat, b.lng, b.lat])).rows[0].d;
+  const point = (p: At) => `SRID=4326;POINT(${p.lng} ${p.lat})`;
+
+  it('is approximate on the stay itself, and the same for everyone, every time', async () => {
+    const s = await addStay(db, HOST);
+    const first = await shown(null, s);
+    const off = await metres(first, REAL);
+    expect(off).toBeGreaterThan(148);
+    expect(off).toBeLessThan(452);
+    for (const user of [null, GUEST, OTHER, HOST]) expect(await shown(user, s)).toEqual(first);
+  });
+
+  it('is exact for the host and for guests with a confirmed or completed booking', async () => {
+    const s = await addStay(db, HOST);
+    const [b] = await book(GUEST, s, 2, 4);
+    expect(await failure(() => spot(null, s))).toMatch(/permission denied/);
+    expect(await spot(HOST, s)).toEqual(REAL);
+
+    for (const [status, allowed] of [['pending', false], ['confirmed', true], ['completed', true], ['cancelled', false]] as const) {
+      await db.query(`update bookings set status = $2 where id = $1`, [b.id, status]);
+      expect(await spot(GUEST, s), status).toEqual(allowed ? REAL : undefined);
+      expect(await spot(OTHER, s), `someone else, ${status}`).toBeUndefined();
+    }
+  });
+
+  it('a booking opens only the stay it is for, and hosting only your own', async () => {
+    const mine = await addStay(db, HOST, { instant: true });
+    const theirs = await addStay(db, OTHER);
+    await book(GUEST, mine, 2, 4);
+    expect((await asUser(db, GUEST, `select stay_id from stay_spots`)).map((r) => Number(r.stay_id))).toEqual([mine]);
+    expect(await spot(HOST, theirs)).toBeUndefined();
+  });
+
+  it('search measures and filters from the approximate point', async () => {
+    const s = await addStay(db, HOST);
+    const at = await shown(null, s);
+    const from = (p: At, km: number) => asUser<At & { id: number; distance_m: number }>(db, GUEST,
+      `select id, lat, lng, distance_m from search_stays(p_lat => $1, p_lng => $2, p_radius_km => $3)`, [p.lat, p.lng, km]);
+
+    expect(await from(REAL, 0.1)).toHaveLength(0);
+    expect(await from(at, 0.01)).toHaveLength(1);
+    const [hit] = await from(REAL, 2);
+    expect({ lat: hit.lat, lng: hit.lng }).toEqual(at);
+    expect(hit.distance_m).toBeCloseTo(await metres(REAL, at), 3);
+
+    const box = (p: At) => asUser(db, null, `select id from search_stays(p_west => $1, p_south => $2, p_east => $3, p_north => $4)`,
+      [p.lng - 0.0001, p.lat - 0.0001, p.lng + 0.0001, p.lat + 0.0001]);
+    expect(await box(REAL)).toHaveLength(0);
+    expect(await box(at)).toHaveLength(1);
+  });
+
+  it('hosts can add a stay and move it, and get the row back', async () => {
+    const real = { lat: 14.561, lng: 121.031 };
+    const [row] = await asUser<At & { id: number }>(db, HOST,
+      `insert into stays (host_id, title, kind, city_id, location, nightly_php, published)
+       select $1, 'A place of my own', 'condo', id, $2::geography, 2000, true from cities where slug = 'makati'
+       returning id, ${LAT_LNG}`, [HOST, point(real)]);
+    const s = Number(row.id);
+    expect(await spot(HOST, s)).toEqual(real);
+    expect(await metres(row, real)).toBeGreaterThan(148);
+
+    const moved = { lat: 14.571, lng: 121.041 };
+    await asUser(db, HOST, `update stays set location = $2::geography where id = $1 returning *`, [s, point(moved)]);
+    expect(await spot(HOST, s)).toEqual(moved);
+    expect(await metres(await shown(null, s), moved)).toBeLessThan(452);
+    // Someone else can't move it, nor write a spot directly.
+    expect(await asUser(db, OTHER, `update stays set location = $2::geography where id = $1 returning id`, [s, point(real)])).toHaveLength(0);
+    expect(await failure(() => asUser(db, HOST, `update stay_spots set location = $2::geography where stay_id = $1`, [s, point(real)])))
+      .toMatch(/permission denied/);
+    expect(await spot(HOST, s)).toEqual(moved);
+  });
+
+  it('saving the form without moving the pin keeps both points', async () => {
+    const s = await addStay(db, HOST);
+    const at = await shown(null, s);
+    // An app from before this change sends back the approximate point, the current one the real point.
+    for (const sent of [at, REAL]) {
+      await asUser(db, HOST, `update stays set title = 'A better title', location = $2::geography where id = $1`, [s, point(sent)]);
+      expect(await spot(HOST, s)).toEqual(REAL);
+      expect(await shown(null, s)).toEqual(at);
+    }
+  });
+
+  it('offsets differ between stays, survive the nightly reset, and rest on a key nobody can read', async () => {
+    const s = await addStay(db, HOST);
+    const at = await shown(null, s);
+    expect(await shown(null, await addStay(db, HOST))).not.toEqual(at); // same address, another offset
+
+    await db.query(`delete from stays where id = $1`, [s]);
+    expect((await db.query(`select 1 from stay_spots where stay_id = $1`, [s])).rows).toHaveLength(0);
+    await db.query(
+      `insert into stays (id, host_id, title, kind, city_id, location, nightly_php, published) overriding system value
+       select $1, $2, 'The same place again', 'condo', id, $3::geography, 2000, true from cities where slug = 'makati'`,
+      [s, HOST, point(REAL)]);
+    expect(await shown(null, s)).toEqual(at);
+
+    for (const user of [null, GUEST, HOST]) {
+      expect(await failure(() => asUser(db, user, `select key from private.location_key`))).toMatch(/permission denied/);
+    }
+  });
+
+  it('stays from before the change are moved once', async () => {
+    const s = await addStay(db, HOST);
+    const at = await shown(null, s);
+    await db.exec(`alter table stays disable trigger stays_hide_spot; delete from stay_spots;`);
+    await db.query(`update stays set location = $2::geography where id = $1`, [s, point(REAL)]);
+    await db.exec(`alter table stays enable trigger stays_hide_spot;`);
+    for (let run = 0; run < 2; run++) { // the statement at the end of the migration
+      await db.exec(`update public.stays set location = location;`);
+      expect(await spot(HOST, s)).toEqual(REAL);
+      expect(await shown(null, s)).toEqual(at);
+    }
   });
 });
 

@@ -95,6 +95,7 @@ export class Backend {
     rent_check: () => [{ comparables: 30, percentile: 72, p25: 28000, median: 35000, p75: 49000, median_per_sqm: 875, your_per_sqm: null, widened: false, verdict: 'On the high side' }],
     search_stays: (a) => this.search(a),
     stay_calendar: (a) => {
+      if (!this.stay(a.p_stay)) return []; // like the database, for a stay that isn't there
       const out: Json[] = [];
       for (let day: string = a.p_from; day < a.p_to; day = addDays(day, 1)) {
         const rate = this.rate(a.p_stay, day);

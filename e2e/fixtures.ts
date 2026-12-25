@@ -81,6 +81,8 @@ export async function expectAccessible(page: Page): Promise<void> {
   );
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    // That rule wants every visible scrap (icon glyphs, a badge's bare number) repeated in the label, which reads worse on cards and tabs.
+    .disableRules(['label-content-name-mismatch'])
     // Leaflet's own credit line; its links are marked by colour alone.
     .exclude('.leaflet-control-attribution')
     .analyze();

@@ -45,7 +45,7 @@ test('hosting is not turned on when saving fails', async ({ page, backend }) => 
 test.describe('trips', () => {
   test('need an account', async ({ page }) => {
     await page.goto('/trips');
-    await expect(page).toHaveURL('/sign-in?next=/trips');
+    await expect(page).toHaveURL(/\/sign-in\?next=(\/|%2F)trips$/);
   });
 
   test('are sorted by where they stand, and can be cancelled', async ({ page, backend }) => {
